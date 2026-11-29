@@ -10,19 +10,9 @@ sanity-schema-impact runs on each pull request and reports what the change does 
 
 ## What you get
 
-One comment on the pull request, updated on every push:
+One comment on the pull request, updated on every push. This one is from [a real pull request](https://github.com/shehabemon/sanity-schema-impact/pull/2) against a test dataset of about 500 documents:
 
-> **Schema impact**
->
-> `main` (`a1b2c3d`) to `schema/post-cleanup` (`f9e8d7c`), project `abc123xy`, dataset `production`.
->
-> | Schema change                                                                    |
-> | -------------------------------------------------------------------------------- |
-> | Deleting type `category` orphans 58 published documents                          |
-> | Removing `post.featuredImage` leaves data in 340 published documents (12 drafts) |
-> | Making `post.slug` required adds problems in 12 published documents              |
->
-> Failed rules: `data-loss`, `newly-required`.
+![The schema impact comment on a pull request: removing two post fields leaves data in 360 and 249 documents, making the slug required affects 16 documents, and a new 60-character title limit fails on 3 documents](https://raw.githubusercontent.com/shehabemon/sanity-schema-impact/main/docs/images/pr-comment.png)
 
 It catches removed fields and types that still hold data, fields that became required, type changes, possible renames, changed option lists, and new validation errors from rules such as `max(40)` or custom validators.
 
