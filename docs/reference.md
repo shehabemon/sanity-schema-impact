@@ -52,7 +52,7 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
         - 'studio/**'
   ```
 
-- Pin a full commit SHA if your policy requires it (`uses: shehabemon/sanity-schema-impact@<sha> # v0.1.1`). Releases are tagged `v0.x.y`, and `v0` follows the latest `v0.x.y`.
+- Pin a full commit SHA if your policy requires it (`uses: shehabemon/sanity-schema-impact@<sha> # v0.1.2`). Releases are tagged `v0.x.y`, and `v0` follows the latest `v0.x.y`.
 
 ### Posting the comment from another CI
 
