@@ -1,5 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  convertDescriptor,
+  createDeployedApi,
+  readDeployedDescriptor,
+  type DeployedTarget,
+} from '../adapters/deployed-schema.js';
 import { redact, runCommand, type CommandRunner } from '../adapters/process.js';
 import {
   createSanityReader,
@@ -15,7 +22,7 @@ import {
 } from '../github/comment.js';
 import { planScaffolds } from '../migrate/scaffold.js';
 import { writeScaffolds } from '../migrate/write.js';
-import { runPipeline } from '../pipeline.js';
+import { DEPLOYED_KEYWORD, runPipeline, type DeployedBase } from '../pipeline.js';
 import { describeResult } from '../report/describe.js';
 import { toJson } from '../report/json.js';
 import { toMarkdown } from '../report/markdown.js';
@@ -37,6 +44,10 @@ export interface RunDeps {
   readonly createReader: (options: SanityReaderOptions) => SanityReader;
   readonly signals: SignalSource;
   readonly fetch: FetchLike;
+  /** Reads the descriptor of the schema bound to the dataset. */
+  readonly readDescriptor: (target: DeployedTarget) => Promise<unknown>;
+  /** The built converter, `deployed-convert.js`, which sits next to this file once built. */
+  readonly converterPath: string;
 }
 
 export function defaultDeps(): RunDeps {
@@ -49,6 +60,8 @@ export function defaultDeps(): RunDeps {
     createReader: createSanityReader,
     signals: process,
     fetch: globalThis.fetch,
+    readDescriptor: (target) => readDeployedDescriptor(createDeployedApi(target.token), target),
+    converterPath: fileURLToPath(new URL('./deployed-convert.js', import.meta.url)),
   };
 }
 
@@ -59,7 +72,7 @@ Usage: sanity-schema-impact --studio <dir> [options]
 
 Options:
   --studio <dir>        Studio directory in this repository (required)
-  --base <ref>          Git ref to compare with (default: main)
+  --base <ref>          Git ref to compare with, or "deployed" for the schema deployed to the dataset (default: main)
   --base-name <name>    Name shown for the base in the report (default: --base)
   --head-name <name>    Name shown for the head in the report (default: the checked-out branch)
   --head-sha <sha>      Full commit SHA shown for the head (default: the checked-out commit)
@@ -131,6 +144,13 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
     deps.stderr.write('SANITY_AUTH_TOKEN is not set. Use a Viewer token.\n');
     return 2;
   }
+  const deployed = options.base === DEPLOYED_KEYWORD;
+  if (deployed && datasets.length > 1) {
+    deps.stderr.write(
+      `--base ${DEPLOYED_KEYWORD} checks one dataset at a time, because each dataset can have its own schema binding. Run one check per dataset.\n`,
+    );
+    return 2;
+  }
 
   let passEnv: Record<string, string>;
   try {
@@ -158,12 +178,26 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
     }
   }
 
+  const base: string | DeployedBase = deployed
+    ? {
+        kind: 'deployed',
+        load: async (workDir) =>
+          convertDescriptor({
+            studioDir,
+            descriptor: await deps.readDescriptor({ projectId, dataset, token }),
+            workDir,
+            runner: deps.runner,
+            converterPath: deps.converterPath,
+          }),
+      }
+    : options.base;
+
   const cleanup = createCleanup();
   cleanOnSignal(cleanup, deps.signals);
   try {
     const report = await runPipeline({
       studioDir,
-      base: options.base,
+      base,
       projectId,
       dataset,
       token,

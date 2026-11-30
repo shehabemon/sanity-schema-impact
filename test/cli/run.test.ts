@@ -39,6 +39,8 @@ function harness(
       createReader: () => reader,
       signals,
       fetch,
+      readDescriptor: () => Promise.reject(new Error('readDescriptor should not be called')),
+      converterPath: '/unused/deployed-convert.js',
     },
   };
 }

@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { parseCliArgs } from '../../src/cli/args.js';
 
 describe('parseCliArgs', () => {
+  it('takes deployed as the base keyword, without a base name of its own', () => {
+    const parsed = parseCliArgs(['--studio', './studio', '--base', 'deployed']);
+
+    expect(parsed).toEqual({
+      kind: 'run',
+      options: {
+        base: 'deployed',
+        studio: './studio',
+        format: 'table',
+        failOn: expect.any(Array) as unknown,
+        skipValidation: false,
+      },
+    });
+  });
+
   it('uses main as the base, the table format and the default rules when only the Studio is given', () => {
     const parsed = parseCliArgs(['--studio', './studio']);
 
