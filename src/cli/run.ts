@@ -2,9 +2,10 @@ import { readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  convertDescriptor,
+  convertDeployedSchema,
   createDeployedApi,
-  readDeployedDescriptor,
+  readDeployedSchema,
+  type DeployedSchema,
   type DeployedTarget,
 } from '../adapters/deployed-schema.js';
 import { redact, runCommand, type CommandRunner } from '../adapters/process.js';
@@ -44,8 +45,8 @@ export interface RunDeps {
   readonly createReader: (options: SanityReaderOptions) => SanityReader;
   readonly signals: SignalSource;
   readonly fetch: FetchLike;
-  /** Reads the descriptor of the schema bound to the dataset. */
-  readonly readDescriptor: (target: DeployedTarget) => Promise<unknown>;
+  /** Reads the schema deployed to the dataset: its binding, or the workspace's stored schema. */
+  readonly readDeployed: (target: DeployedTarget) => Promise<DeployedSchema>;
   /** The built converter, `deployed-convert.js`, which sits next to this file once built. */
   readonly converterPath: string;
 }
@@ -60,7 +61,7 @@ export function defaultDeps(): RunDeps {
     createReader: createSanityReader,
     signals: process,
     fetch: globalThis.fetch,
-    readDescriptor: (target) => readDeployedDescriptor(createDeployedApi(target.token), target),
+    readDeployed: (target) => readDeployedSchema(createDeployedApi(target.token), target),
     converterPath: fileURLToPath(new URL('./deployed-convert.js', import.meta.url)),
   };
 }
@@ -147,7 +148,7 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
   const deployed = options.base === DEPLOYED_KEYWORD;
   if (deployed && datasets.length > 1) {
     deps.stderr.write(
-      `--base ${DEPLOYED_KEYWORD} checks one dataset at a time, because each dataset can have its own schema binding. Run one check per dataset.\n`,
+      `--base ${DEPLOYED_KEYWORD} checks one dataset at a time, because each dataset can have its own deployed schema. Run one check per dataset.\n`,
     );
     return 2;
   }
@@ -182,9 +183,14 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
     ? {
         kind: 'deployed',
         load: async (workDir) =>
-          convertDescriptor({
+          convertDeployedSchema({
             studioDir,
-            descriptor: await deps.readDescriptor({ projectId, dataset, token }),
+            schema: await deps.readDeployed({
+              projectId,
+              dataset,
+              token,
+              ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+            }),
             workDir,
             runner: deps.runner,
             converterPath: deps.converterPath,

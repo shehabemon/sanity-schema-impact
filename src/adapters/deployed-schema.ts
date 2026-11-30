@@ -7,23 +7,39 @@ import { redact, scrubbedEnv, type CommandRunner } from './process.js';
 /** The binding endpoint has no stable version yet, as in the Sanity CLI. */
 const BINDING_API_VERSION = 'vX';
 const DESCRIPTOR_API_VERSION = 'v2025-06-01';
+const QUERY_API_VERSION = 'v2025-06-01';
+/** The workspace a Studio config without a `name` has, and so its stored schema's ID. */
+const DEFAULT_WORKSPACE = 'default';
 const CONVERT_TIMEOUT_MS = 5 * 60_000;
 
-/** The two reads a deployed schema needs. Tests pass a fake that implements this. */
+/** The reads a deployed schema needs. Tests pass a fake that implements this. */
 export interface DeployedApi {
   getBinding(datasetId: string): Promise<unknown>;
   getDescriptor(schemaVersion: string): Promise<unknown>;
+  /** The `schema` of a stored schema document, or null when there is no such document. */
+  getStoredSchema(target: DeployedTarget, schemaId: string): Promise<unknown>;
 }
 
 export interface DeployedTarget {
   readonly projectId: string;
   readonly dataset: string;
   readonly token: string;
+  /** The workspace whose stored schema is read when the dataset has no binding. */
+  readonly workspace?: string;
 }
 
 /**
- * The reads go to the API host, as the Sanity CLI's do, so the project host isn't needed. The
- * binding read is on the experimental version, and its warning is ignored.
+ * A deployed schema in the format it was stored in: the descriptor a binding names, or the
+ * manifest types `sanity schemas deploy` stores in `_.schemas.<workspace>`.
+ */
+export type DeployedSchema =
+  | { readonly kind: 'descriptor'; readonly descriptor: unknown }
+  | { readonly kind: 'manifest'; readonly workspace: string; readonly types: readonly unknown[] };
+
+/**
+ * The binding and descriptor reads go to the API host, as the Sanity CLI's do. The binding read
+ * is on the experimental version, and its warning is ignored. The stored schema is a document in
+ * the dataset, read with a query on the project host and the raw perspective.
  */
 export function createDeployedApi(token: string): DeployedApi {
   const common = { token, useCdn: false, useProjectHostname: false } as const;
@@ -40,6 +56,15 @@ export function createDeployedApi(token: string): DeployedApi {
       descriptors.request<unknown>({
         url: `/descriptors/schemas/${encodeURIComponent(schemaVersion)}`,
       }),
+    getStoredSchema: (target, schemaId) =>
+      createClient({
+        token,
+        useCdn: false,
+        projectId: target.projectId,
+        dataset: target.dataset,
+        apiVersion: QUERY_API_VERSION,
+        perspective: 'raw',
+      }).fetch<unknown>('*[_id == $id][0]{schema}', { id: schemaId }),
   };
 }
 
@@ -81,35 +106,25 @@ function schemaVersionOf(binding: unknown): string | undefined {
   return typeof schemaVersion === 'string' && schemaVersion !== '' ? schemaVersion : undefined;
 }
 
-/**
- * The descriptor of the schema bound to the dataset. The binding names the descriptor, and that
- * is read in a second request.
- */
-export async function readDeployedDescriptor(
+function isMissing(error: unknown): boolean {
+  return statusOf(error) === 404;
+}
+
+/** The descriptor the binding names. */
+async function readBoundDescriptor(
   api: DeployedApi,
   target: DeployedTarget,
-): Promise<unknown> {
-  const { projectId, dataset, token } = target;
-  let binding: unknown;
-  try {
-    binding = await api.getBinding(`${projectId}.${dataset}`);
-  } catch (error) {
-    throw readFailure(error, token, {
-      what: 'schema binding',
-      dataset,
-      missing: `The dataset ${dataset} has no schema binding, so there is no deployed schema to compare with. Use a git base instead.`,
-    });
-  }
-
+  binding: unknown,
+): Promise<DeployedSchema> {
+  const { dataset, token } = target;
   const schemaVersion = schemaVersionOf(binding);
   if (schemaVersion === undefined) {
     throw new Error(
       `The schema binding of ${dataset} has no schemaVersion, so its schema can't be read.`,
     );
   }
-
   try {
-    return await api.getDescriptor(schemaVersion);
+    return { kind: 'descriptor', descriptor: await api.getDescriptor(schemaVersion) };
   } catch (error) {
     throw readFailure(error, token, {
       what: 'deployed schema',
@@ -119,11 +134,69 @@ export async function readDeployedDescriptor(
   }
 }
 
+/** The types in a stored schema's `schema`, which the API keeps as a JSON string. */
+function manifestTypesOf(schema: unknown): unknown[] | undefined {
+  let value = schema;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+  return Array.isArray(value) ? (value as unknown[]) : undefined;
+}
+
+/** The manifest `sanity schemas deploy` stored for the workspace. */
+async function readStoredSchema(api: DeployedApi, target: DeployedTarget): Promise<DeployedSchema> {
+  const { dataset, token } = target;
+  const workspace = target.workspace ?? DEFAULT_WORKSPACE;
+  const schemaId = `_.schemas.${workspace}`;
+  const missing = `The dataset ${dataset} has no deployed schema for the workspace ${workspace}: no schema binding and no ${schemaId} document. Deploy one with \`sanity deploy\` or \`sanity schemas deploy\`, or use a git base instead.`;
+  let stored: unknown;
+  try {
+    stored = await api.getStoredSchema(target, schemaId);
+  } catch (error) {
+    throw readFailure(error, token, { what: 'deployed schema', dataset, missing });
+  }
+  if (typeof stored !== 'object' || stored === null) throw new Error(missing);
+  const types = manifestTypesOf((stored as { schema?: unknown }).schema);
+  if (types === undefined) {
+    throw new Error(
+      `The deployed schema ${schemaId} of ${dataset} can't be read: its schema is not a list of types.`,
+    );
+  }
+  return { kind: 'manifest', workspace, types };
+}
+
+/**
+ * The schema deployed to the dataset. A schema binding wins, because Sanity treats it as the
+ * dataset's schema. Without one, the schema the Studio deployed for the workspace is read.
+ */
+export async function readDeployedSchema(
+  api: DeployedApi,
+  target: DeployedTarget,
+): Promise<DeployedSchema> {
+  const { projectId, dataset, token } = target;
+  let binding: unknown;
+  try {
+    binding = await api.getBinding(`${projectId}.${dataset}`);
+  } catch (error) {
+    if (isMissing(error)) return readStoredSchema(api, target);
+    throw readFailure(error, token, {
+      what: 'schema binding',
+      dataset,
+      missing: `The dataset ${dataset} has no schema binding.`,
+    });
+  }
+  return readBoundDescriptor(api, target, binding);
+}
+
 export interface ConvertOptions {
   /** The Studio's folder. The converter runs there, so it loads that Studio's Sanity. */
   readonly studioDir: string;
-  readonly descriptor: unknown;
-  /** A scratch folder for the descriptor and the extract. */
+  readonly schema: DeployedSchema;
+  /** A scratch folder for the schema and the extract. */
   readonly workDir: string;
   readonly runner: CommandRunner;
   /** The built converter, `deployed-convert.js`, next to the CLI. */
@@ -131,18 +204,18 @@ export interface ConvertOptions {
 }
 
 /**
- * Turns the descriptor into an extract in a child Node process. The child gets the Studio as its
+ * Turns the deployed schema into an extract in a child Node process. The child gets the Studio as its
  * folder and only PATH and HOME, so no token reaches code the Studio's packages run.
  */
-export async function convertDescriptor(options: ConvertOptions): Promise<unknown> {
-  const { studioDir, descriptor, workDir, runner, converterPath } = options;
-  const descriptorPath = join(workDir, 'deployed-descriptor.json');
+export async function convertDeployedSchema(options: ConvertOptions): Promise<unknown> {
+  const { studioDir, schema, workDir, runner, converterPath } = options;
+  const schemaPath = join(workDir, 'deployed-schema.json');
   const outputPath = join(workDir, 'deployed-extract.json');
-  await writeFile(descriptorPath, JSON.stringify(descriptor));
+  await writeFile(schemaPath, JSON.stringify(schema));
 
   const result = await runner({
     cmd: process.execPath,
-    args: [converterPath, studioDir, descriptorPath, outputPath],
+    args: [converterPath, studioDir, schemaPath, outputPath],
     cwd: studioDir,
     env: scrubbedEnv(),
     timeoutMs: CONVERT_TIMEOUT_MS,

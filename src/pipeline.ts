@@ -60,7 +60,7 @@ export interface PipelineOptions {
 }
 
 /**
- * The schema deployed to the dataset, read from its schema binding. `load` gets a scratch folder
+ * The schema deployed to the dataset, from its binding or stored schema. `load` gets a scratch folder
  * and returns the schema as an extract, the same shape a git base gives.
  */
 export interface DeployedBase {

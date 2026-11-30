@@ -3,15 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  convertDescriptor,
-  readDeployedDescriptor,
+  convertDeployedSchema,
+  readDeployedSchema,
   type DeployedApi,
 } from '../../src/adapters/deployed-schema.js';
 import type { CommandOptions, CommandRunner } from '../../src/adapters/process.js';
 
 const TOKEN = 'sk-viewer-token-for-test';
 const DESCRIPTOR = { types: {}, hoisted: {}, registries: ['abc'] };
+const MANIFEST_TYPES = [{ name: 'post', type: 'document', fields: [] }];
 const options = { projectId: 'proj1', dataset: 'production', token: TOKEN };
+const NO_BINDING = 'No default schema binding found for dataset proj1.production';
 
 /** An error shaped like the client's HTTP errors: a status code and a message. */
 function httpError(statusCode: number, message: string): Error {
@@ -22,11 +24,12 @@ function apiWith(overrides: Partial<DeployedApi>): DeployedApi {
   return {
     getBinding: () => Promise.resolve({ _meta: { schemaVersion: 'v-1' } }),
     getDescriptor: () => Promise.resolve(DESCRIPTOR),
+    getStoredSchema: () => Promise.reject(new Error('getStoredSchema not expected')),
     ...overrides,
   };
 }
 
-describe('readDeployedDescriptor', () => {
+describe('readDeployedSchema', () => {
   it('reads the binding of the dataset, then the descriptor it names', async () => {
     const calls: string[] = [];
     const api = apiWith({
@@ -40,19 +43,82 @@ describe('readDeployedDescriptor', () => {
       },
     });
 
-    expect(await readDeployedDescriptor(api, options)).toEqual(DESCRIPTOR);
+    expect(await readDeployedSchema(api, options)).toEqual({
+      kind: 'descriptor',
+      descriptor: DESCRIPTOR,
+    });
     expect(calls).toEqual(['binding proj1.production', 'descriptor v-1']);
   });
 
-  it('says the dataset has no binding when the binding is missing', async () => {
+  it('reads the stored schema of the default workspace when the dataset has no binding', async () => {
+    const ids: string[] = [];
     const api = apiWith({
-      getBinding: () => Promise.reject(httpError(404, 'No default schema binding found')),
+      getBinding: () => Promise.reject(httpError(404, NO_BINDING)),
+      getStoredSchema: (target, id) => {
+        ids.push(`${target.projectId}.${target.dataset} ${id}`);
+        return Promise.resolve({ schema: JSON.stringify(MANIFEST_TYPES) });
+      },
     });
 
-    await expect(readDeployedDescriptor(api, options)).rejects.toThrow(
-      'The dataset production has no schema binding, so there is no deployed schema to compare with. Use a git base instead.',
+    expect(await readDeployedSchema(api, options)).toEqual({
+      kind: 'manifest',
+      workspace: 'default',
+      types: MANIFEST_TYPES,
+    });
+    expect(ids).toEqual(['proj1.production _.schemas.default']);
+  });
+
+  it('reads the stored schema of the named workspace', async () => {
+    const ids: string[] = [];
+    const api = apiWith({
+      getBinding: () => Promise.reject(httpError(404, NO_BINDING)),
+      getStoredSchema: (_target, id) => {
+        ids.push(id);
+        return Promise.resolve({ schema: MANIFEST_TYPES });
+      },
+    });
+
+    const schema = await readDeployedSchema(api, { ...options, workspace: 'blog-en' });
+
+    expect(schema).toEqual({ kind: 'manifest', workspace: 'blog-en', types: MANIFEST_TYPES });
+    expect(ids).toEqual(['_.schemas.blog-en']);
+  });
+
+  it('says how to deploy a schema when there is no binding and no stored schema', async () => {
+    const api = apiWith({
+      getBinding: () => Promise.reject(httpError(404, NO_BINDING)),
+      getStoredSchema: () => Promise.resolve(null),
+    });
+
+    await expect(readDeployedSchema(api, options)).rejects.toThrow(
+      'The dataset production has no deployed schema for the workspace default: no schema binding and no _.schemas.default document. Deploy one with `sanity deploy` or `sanity schemas deploy`, or use a git base instead.',
     );
   });
+
+  it('refuses a stored schema whose schema is not a list of types', async () => {
+    const api = apiWith({
+      getBinding: () => Promise.reject(httpError(404, NO_BINDING)),
+      getStoredSchema: () => Promise.resolve({ schema: '{not json' }),
+    });
+
+    await expect(readDeployedSchema(api, options)).rejects.toThrow(
+      "The deployed schema _.schemas.default of production can't be read: its schema is not a list of types.",
+    );
+  });
+
+  it.each([401, 403])(
+    'names the token and the status when Sanity refuses the stored schema (%s)',
+    async (status) => {
+      const api = apiWith({
+        getBinding: () => Promise.reject(httpError(404, NO_BINDING)),
+        getStoredSchema: () => Promise.reject(httpError(status, 'Unauthorized')),
+      });
+
+      await expect(readDeployedSchema(api, options)).rejects.toThrow(
+        `Sanity refused the deployed schema of production (HTTP ${String(status)}). Check that SANITY_AUTH_TOKEN can read the dataset.`,
+      );
+    },
+  );
 
   it.each([401, 403])(
     'names the token and the status when Sanity refuses the binding (%s)',
@@ -61,7 +127,7 @@ describe('readDeployedDescriptor', () => {
         getBinding: () => Promise.reject(httpError(status, 'Forbidden')),
       });
 
-      await expect(readDeployedDescriptor(api, options)).rejects.toThrow(
+      await expect(readDeployedSchema(api, options)).rejects.toThrow(
         `Sanity refused the schema binding of production (HTTP ${String(status)}). Check that SANITY_AUTH_TOKEN can read the dataset.`,
       );
     },
@@ -70,7 +136,7 @@ describe('readDeployedDescriptor', () => {
   it('says the binding has no schemaVersion when it lacks one', async () => {
     const api = apiWith({ getBinding: () => Promise.resolve({ _meta: {} }) });
 
-    await expect(readDeployedDescriptor(api, options)).rejects.toThrow(
+    await expect(readDeployedSchema(api, options)).rejects.toThrow(
       "The schema binding of production has no schemaVersion, so its schema can't be read.",
     );
   });
@@ -80,7 +146,7 @@ describe('readDeployedDescriptor', () => {
       getDescriptor: () => Promise.reject(httpError(404, 'Descriptor not found')),
     });
 
-    await expect(readDeployedDescriptor(api, options)).rejects.toThrow(
+    await expect(readDeployedSchema(api, options)).rejects.toThrow(
       'The deployed schema v-1 of production was not found.',
     );
   });
@@ -90,7 +156,7 @@ describe('readDeployedDescriptor', () => {
       getBinding: () => Promise.reject(new Error(`request failed for ${TOKEN}`)),
     });
 
-    const failure = await readDeployedDescriptor(api, options).catch((error: unknown) => error);
+    const failure = await readDeployedSchema(api, options).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain('[redacted]');
@@ -98,7 +164,7 @@ describe('readDeployedDescriptor', () => {
   });
 });
 
-describe('convertDescriptor', () => {
+describe('convertDeployedSchema', () => {
   let scratch: string;
 
   beforeAll(async () => {
@@ -117,9 +183,10 @@ describe('convertDescriptor', () => {
       return { code: 0, stdout: '', stderr: '' };
     };
 
-    const extract = await convertDescriptor({
+    const schema = { kind: 'descriptor', descriptor: DESCRIPTOR } as const;
+    const extract = await convertDeployedSchema({
       studioDir: '/repo/studio',
-      descriptor: DESCRIPTOR,
+      schema,
       workDir: scratch,
       runner,
       converterPath: '/dist/deployed-convert.js',
@@ -130,14 +197,11 @@ describe('convertDescriptor', () => {
     const [call] = calls;
     expect(call?.cwd).toBe('/repo/studio');
     expect(call?.args[0]).toBe('/dist/deployed-convert.js');
-    expect(call?.args.slice(1, 3)).toEqual([
-      '/repo/studio',
-      join(scratch, 'deployed-descriptor.json'),
-    ]);
+    expect(call?.args.slice(1, 3)).toEqual(['/repo/studio', join(scratch, 'deployed-schema.json')]);
     expect(Object.keys(call?.env ?? {}).sort()).toEqual(['HOME', 'PATH']);
     expect(call?.env).not.toHaveProperty('SANITY_AUTH_TOKEN');
-    expect(JSON.parse(await readFile(join(scratch, 'deployed-descriptor.json'), 'utf8'))).toEqual(
-      DESCRIPTOR,
+    expect(JSON.parse(await readFile(join(scratch, 'deployed-schema.json'), 'utf8'))).toEqual(
+      schema,
     );
   });
 
@@ -150,9 +214,9 @@ describe('convertDescriptor', () => {
       });
 
     await expect(
-      convertDescriptor({
+      convertDeployedSchema({
         studioDir: '/repo/studio',
-        descriptor: DESCRIPTOR,
+        schema: { kind: 'descriptor', descriptor: DESCRIPTOR },
         workDir: scratch,
         runner,
         converterPath: '/dist/deployed-convert.js',

@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DeployedTarget } from '../../src/adapters/deployed-schema.js';
+import type { DeployedSchema, DeployedTarget } from '../../src/adapters/deployed-schema.js';
 import { runCommand, type CommandOptions, type CommandRunner } from '../../src/adapters/process.js';
 import type { SanityReader } from '../../src/adapters/sanity.js';
 import type { SignalSource } from '../../src/cleanup.js';
@@ -15,6 +15,10 @@ const after = new URL('after.json', fixtures);
 const before = new URL('before.json', fixtures);
 const converterPath = '/fake/deployed-convert.js';
 const token = 'viewer-token-for-test';
+const DESCRIPTOR_SCHEMA: DeployedSchema = {
+  kind: 'descriptor',
+  descriptor: { types: {}, hoisted: {}, registries: [] },
+};
 
 let scratch: string;
 let repo: string;
@@ -64,7 +68,7 @@ function deps(
   cwd: string,
   options: {
     calls?: CommandOptions[];
-    readDescriptor?: (target: DeployedTarget) => Promise<unknown>;
+    readDeployed?: (target: DeployedTarget) => Promise<DeployedSchema>;
     out?: string[];
     err?: string[];
   } = {},
@@ -86,8 +90,8 @@ function deps(
     createReader: () => reader,
     signals,
     fetch,
-    readDescriptor:
-      options.readDescriptor ?? (() => Promise.reject(new Error('readDescriptor not expected'))),
+    readDeployed:
+      options.readDeployed ?? (() => Promise.reject(new Error('readDeployed not expected'))),
     converterPath,
   };
 }
@@ -118,9 +122,9 @@ describe('runCli with --base deployed', () => {
       deps(repo, {
         calls,
         out,
-        readDescriptor: (target) => {
+        readDeployed: (target) => {
           targets.push(target);
-          return Promise.resolve({ types: {}, hoisted: {}, registries: [] });
+          return Promise.resolve(DESCRIPTOR_SCHEMA);
         },
       }),
     );
@@ -137,13 +141,28 @@ describe('runCli with --base deployed', () => {
     expect(targets).toEqual([{ projectId: 'proj1', dataset: 'fixture', token }]);
   });
 
+  it('reads the deployed schema of the workspace named with --workspace', async () => {
+    const targets: DeployedTarget[] = [];
+    await runCli(
+      ['--studio', studio, '--base', 'deployed', '--workspace', 'blog', '--format', 'json'],
+      deps(repo, {
+        readDeployed: (target) => {
+          targets.push(target);
+          return Promise.resolve(DESCRIPTOR_SCHEMA);
+        },
+      }),
+    );
+
+    expect(targets).toEqual([{ projectId: 'proj1', dataset: 'fixture', token, workspace: 'blog' }]);
+  });
+
   it('runs the converter with no token in its environment', async () => {
     const calls: CommandOptions[] = [];
     await runCli(
       ['--studio', studio, '--base', 'deployed', '--format', 'json'],
       deps(repo, {
         calls,
-        readDescriptor: () => Promise.resolve({ types: {}, hoisted: {}, registries: [] }),
+        readDeployed: () => Promise.resolve(DESCRIPTOR_SCHEMA),
       }),
     );
 
@@ -153,23 +172,23 @@ describe('runCli with --base deployed', () => {
     expect(Object.values(convert?.env ?? {})).not.toContain(token);
   });
 
-  it('exits 2 and says the dataset has no schema binding', async () => {
+  it('exits 2 and says the dataset has no deployed schema', async () => {
     const err: string[] = [];
     const code = await runCli(
       ['--studio', studio, '--base', 'deployed'],
       deps(repo, {
         err,
-        readDescriptor: () =>
+        readDeployed: () =>
           Promise.reject(
             new Error(
-              'The dataset fixture has no schema binding, so there is no deployed schema to compare with. Use a git base instead.',
+              'The dataset fixture has no deployed schema for the workspace default: no schema binding and no _.schemas.default document. Deploy one with `sanity deploy` or `sanity schemas deploy`, or use a git base instead.',
             ),
           ),
       }),
     );
 
     expect(code).toBe(2);
-    expect(err.join('')).toContain('The dataset fixture has no schema binding');
+    expect(err.join('')).toContain('The dataset fixture has no deployed schema');
   });
 
   it('refuses several datasets before reading any binding', async () => {
@@ -182,7 +201,7 @@ describe('runCli with --base deployed', () => {
 
     expect(code).toBe(2);
     expect(err.join('')).toContain(
-      '--base deployed checks one dataset at a time, because each dataset can have its own schema binding.',
+      '--base deployed checks one dataset at a time, because each dataset can have its own deployed schema.',
     );
   });
 
