@@ -19,6 +19,18 @@ export function redact(message: string, secret: string): string {
 }
 
 /**
+ * The message for a failed query. A 401 or 403 means the token or the project is wrong, so the
+ * message says what to check. The token is removed from the message first.
+ */
+export function queryFailureMessage(error: unknown, projectId: string, token: string): string {
+  const message = redact(error instanceof Error ? error.message : 'unknown error', token);
+  const status =
+    error instanceof Error ? (error as { statusCode?: unknown }).statusCode : undefined;
+  if (status !== 401 && status !== 403) return message;
+  return `${message} Check that SANITY_AUTH_TOKEN is a Viewer token for project ${projectId}.`;
+}
+
+/**
  * Reads from a dataset with the raw perspective, so drafts and release versions are included.
  * Error messages are passed through `redact`, and the token is never part of an error.
  */
@@ -41,8 +53,7 @@ export function createSanityReader(options: SanityReaderOptions): SanityReader {
       try {
         return await client.fetch<T>(query, params);
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'unknown error';
-        throw new Error(`Sanity query failed: ${redact(message, token)}`);
+        throw new Error(`Sanity query failed: ${queryFailureMessage(error, projectId, token)}`);
       }
     },
   };
