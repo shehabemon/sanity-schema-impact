@@ -104,6 +104,31 @@ describe('fixture schema pairs', () => {
     ]);
   });
 
+  it('reports an object in an array that gains a second object type as nothing but its new fields', () => {
+    expect(diffFixture('object-array-widened')).toEqual([
+      {
+        kind: 'added-field',
+        docType: 'author',
+        path: 'social.links[].title',
+        after: { kind: 'string', required: false },
+      },
+    ]);
+  });
+
+  it('reports the removed object type of an array of two object types, and no child fields', () => {
+    expect(diffFixture('object-array-narrowed')).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'author',
+        path: 'social.links',
+        before: { kind: 'array', of: ['pressLink', 'socialLink'], required: false },
+        after: { kind: 'array', of: ['pressLink'], required: false },
+        removedMembers: ['socialLink'],
+        detail: 'pressLink|socialLink[] → pressLink[]',
+      },
+    ]);
+  });
+
   it('reports the removed reference target of an array member', () => {
     expect(diffFixture('narrowed-target')).toEqual([
       {

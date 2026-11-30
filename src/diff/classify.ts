@@ -134,6 +134,14 @@ function diffDocument(
  */
 function typeShift(before: FieldInfo, after: FieldInfo): TypeShift | undefined {
   if (typeSignature(before) === typeSignature(after)) return undefined;
+  if (before.kind === 'union' || after.kind === 'union') {
+    const beforeMembers = memberNames(before);
+    const afterMembers = memberNames(after);
+    if (beforeMembers !== undefined && afterMembers !== undefined) {
+      const removedMembers = missingFrom(beforeMembers, afterMembers);
+      return removedMembers.length === 0 ? undefined : { removedMembers, removedTargets: [] };
+    }
+  }
   if (before.kind !== after.kind || (before.typeName ?? null) !== (after.typeName ?? null)) {
     return { removedMembers: [], removedTargets: [] };
   }
@@ -141,6 +149,16 @@ function typeShift(before: FieldInfo, after: FieldInfo): TypeShift | undefined {
   const removedTargets = missingFrom(before.refTo, after.refTo);
   if (removedMembers.length === 0 && removedTargets.length === 0) return undefined;
   return { removedMembers, removedTargets };
+}
+
+/**
+ * The object types a field accepts, for an object with a type name or a union. A single object is
+ * the set of its own type, so an object that joins a union is a widening, not a new type.
+ */
+function memberNames(info: FieldInfo): string[] | undefined {
+  if (info.kind === 'union') return [...(info.of ?? [])];
+  if (info.kind === 'object' && info.typeName !== undefined) return [info.typeName];
+  return undefined;
 }
 
 function missingFrom(before: readonly string[] = [], after: readonly string[] = []): string[] {

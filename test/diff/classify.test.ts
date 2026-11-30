@@ -200,6 +200,97 @@ describe('diffSchemas', () => {
     ]);
   });
 
+  it('does not report an object in an array that becomes one member of a union', () => {
+    const base = [
+      documentEntry('author', { links: attr(array(named('socialLink', { url: attr(str()) }))) }),
+    ];
+    const head = [
+      documentEntry('author', {
+        links: attr(
+          array(
+            union(
+              named('socialLink', { url: attr(str()) }),
+              named('pressLink', { title: attr(str()) }),
+            ),
+          ),
+        ),
+      }),
+    ];
+
+    expect(diff(base, head)).toEqual([
+      {
+        kind: 'added-field',
+        docType: 'author',
+        path: 'links[].title',
+        after: { kind: 'string', required: false },
+      },
+    ]);
+  });
+
+  it('reports the removed member when an array of two object types keeps one', () => {
+    const base = [
+      documentEntry('author', {
+        links: attr(
+          array(
+            union(
+              named('pressLink', { title: attr(str()) }),
+              named('socialLink', { url: attr(str()) }),
+            ),
+          ),
+        ),
+      }),
+    ];
+    const head = [
+      documentEntry('author', { links: attr(array(named('socialLink', { url: attr(str()) }))) }),
+    ];
+
+    expect(diff(base, head)).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'author',
+        path: 'links',
+        before: { kind: 'array', of: ['pressLink', 'socialLink'], required: false },
+        after: { kind: 'array', of: ['socialLink'], required: false },
+        removedMembers: ['pressLink'],
+        detail: 'pressLink|socialLink[] → socialLink[]',
+      },
+    ]);
+  });
+
+  it('reports the object type a field loses when it becomes a union without it', () => {
+    const base = [documentEntry('post', { meta: attr(named('seoBlock', { title: attr(str()) })) })];
+    const head = [
+      documentEntry('post', {
+        meta: attr(union(named('linkBlock', { href: attr(str()) }), named('imageBlock', {}))),
+      }),
+    ];
+
+    expect(diff(base, head)).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'post',
+        path: 'meta',
+        before: { kind: 'object', typeName: 'seoBlock', required: false },
+        after: { kind: 'union', of: ['imageBlock', 'linkBlock'], required: false },
+        removedMembers: ['seoBlock'],
+        detail: 'object(seoBlock) → union(imageBlock|linkBlock)',
+      },
+    ]);
+  });
+
+  it('does not report a union that gains a member', () => {
+    const base = [
+      documentEntry('post', { blocks: attr(union(named('quote', {}), named('embed', {}))) }),
+    ];
+    const head = [
+      documentEntry('post', {
+        blocks: attr(union(named('quote', {}), named('embed', {}), named('gallery', {}))),
+      }),
+    ];
+
+    expect(diff(base, head)).toEqual([]);
+  });
+
   it('reports a required field inside a new object only as the object', () => {
     const base = [documentEntry('post', { title: attr(str()) })];
     const optional = [
