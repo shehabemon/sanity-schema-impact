@@ -68,7 +68,7 @@ Run the CLI from a checkout of the branch you want to check:
 npx sanity-schema-impact --studio ./studio --base main
 ```
 
-Requirements: Node 22.12 or newer, Sanity 3.33 or newer in the Studio (the first release with `sanity schema extract`), and the Studio's dependencies installed. In a workspace the `sanity` binary sits in the root's `node_modules`, and the CLI looks for it there too.
+Requirements: Node 22.12 or newer, Sanity 3.33 or newer in the Studio (the first release with `sanity schema extract`), and the Studio's dependencies installed. An older Sanity, or a Studio v2, stops the run before anything starts, with a message that names the version found. In a workspace the `sanity` binary sits in the root's `node_modules`, and the CLI looks for it there too.
 
 It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `--project` and `--dataset` or from `SANITY_STUDIO_PROJECT_ID` and `SANITY_STUDIO_DATASET`. Locally, Node's `--env-file` flag is enough: `node --env-file=.env ./node_modules/.bin/sanity-schema-impact --studio ./studio`.
 
