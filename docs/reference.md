@@ -8,6 +8,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 - [Migration scaffolds](#migration-scaffolds)
 - [Token setup](#token-setup)
 - [Security](#security)
+- [Supported setups](#supported-setups)
 - [Limitations](#limitations)
 
 ## GitHub Action
@@ -24,6 +25,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 | `pass-env`        | `''`                  | Public variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.                                                                                                         |
 | `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.                                                                                                    |
 | `queries`         | `''`                  | Comma-separated app folders whose GROQ queries are checked, as in `--queries`. See [Query check](#query-check).                                                                                          |
+| `allow-label`     | `''`                  | Pull request label that lets failed rules pass, as in `--accepted-label`. See [Accepting a change with a label](#accepting-a-change-with-a-label).                                                       |
 | `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                                                                                                                |
 | `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                                                                                                                     |
 
@@ -77,26 +79,41 @@ Requirements: Node 22.12 or newer, Sanity 3.33 or newer in the Studio (the first
 
 It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `--project` and `--dataset` or from `SANITY_STUDIO_PROJECT_ID` and `SANITY_STUDIO_DATASET`. Locally, Node's `--env-file` flag is enough: `node --env-file=.env ./node_modules/.bin/sanity-schema-impact --studio ./studio`.
 
-| Option                   | Meaning                                                                                                         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `--studio <dir>`         | Studio directory inside the repo (required).                                                                    |
-| `--base <ref>`           | Ref to compare with, or `deployed` for the schema bound to the dataset (default `main`). See below.             |
-| `--base-name <name>`     | Name shown for the base in the report (default: the `--base` value).                                            |
-| `--head-name <name>`     | Name shown for the head in the report (default: the checked-out branch).                                        |
-| `--head-sha <sha>`       | Full commit SHA shown for the head in the report (default: the checked-out commit).                             |
-| `--format <format>`      | `table` (default), `md` for a PR comment, or `json`.                                                            |
-| `--fail-on <rules>`      | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.           |
-| `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                          |
-| `--pass-env <names>`     | Comma-separated public variables passed to the Studio's Sanity processes. See below.                            |
-| `--project`, `--dataset` | Override the Sanity project and dataset. `--dataset production,staging` checks several datasets in one run.     |
-| `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                      |
-| `--queries <dirs>`       | Comma-separated app folders whose GROQ queries are checked against the change. See [Query check](#query-check). |
-| `--migrations`           | Write migration scaffolds to `<studio>/migrations`. See below.                                                  |
-| `--migrations-dir <dir>` | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                          |
+| Option                    | Meaning                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--studio <dir>`          | Studio directory inside the repo (required).                                                                                  |
+| `--base <ref>`            | Ref to compare with, or `deployed` for the schema bound to the dataset (default `main`). See below.                           |
+| `--base-name <name>`      | Name shown for the base in the report (default: the `--base` value).                                                          |
+| `--head-name <name>`      | Name shown for the head in the report (default: the checked-out branch).                                                      |
+| `--head-sha <sha>`        | Full commit SHA shown for the head in the report (default: the checked-out commit).                                           |
+| `--format <format>`       | `table` (default), `md` for a PR comment, or `json`.                                                                          |
+| `--fail-on <rules>`       | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.                         |
+| `--skip-validation`       | Skip the validation diff. Only the structural diff and the counts run.                                                        |
+| `--pass-env <names>`      | Comma-separated public variables passed to the Studio's Sanity processes. See below.                                          |
+| `--project`, `--dataset`  | Override the Sanity project and dataset. `--dataset production,staging` checks several datasets in one run.                   |
+| `--workspace <name>`      | Studio workspace to check. Needed when the Studio config defines more than one. See below.                                    |
+| `--queries <dirs>`        | Comma-separated app folders whose GROQ queries are checked against the change. See [Query check](#query-check).               |
+| `--accepted-label <name>` | Pass even when rules fail, and say in the report that the pull request has this label. The Action sets it from `allow-label`. |
+| `--migrations`            | Write migration scaffolds to `<studio>/migrations`. See below.                                                                |
+| `--migrations-dir <dir>`  | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                                        |
 
 Rules: `data-loss` (a removed field or type still has documents), `newly-required`, `options-changed`, `validation-error` (an introduced error), `validation-warning` (an introduced warning or error), `query-change` (a checked query reads something the change removes or changes), `any`, `none`.
 
-Exit codes: 0 when no rule matched, 1 when one did, 2 for a usage or runtime error.
+Rules that match but aren't in `--fail-on` are listed as warnings, under the failed rules: "Warnings, not failing the check" in the comment, and `warnings` in JSON. `validation-warning` is only listed as a warning for warning-level problems, because errors are already listed as `validation-error`. On GitHub Actions (`GITHUB_ACTIONS=true`) each matched rule is also written as an annotation on the run: an error for a failed rule, a warning for the rest.
+
+Exit codes: 0 when no rule failed or the failures were accepted with `--accepted-label`, 1 when one failed, 2 for a usage or runtime error.
+
+### Accepting a change with a label
+
+With `allow-label: schema-change-approved`, a pull request that has that label passes the check even when rules fail. The report still lists the failed rules and adds that the label accepted them, and their annotations become warnings. The labels are read from the event that started the run, so the workflow has to run on label changes:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+```
+
+Anyone with triage access can label a pull request, so anyone with triage access can accept a change. For a stricter gate, leave `allow-label` empty and rely on required reviews. Each label change starts a new run.
 
 ### How the base is checked out
 
@@ -231,6 +248,23 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - The token is read from `SANITY_AUTH_TOKEN` and is never printed in a report or a log.
 - npm releases are published from CI with [provenance](https://docs.npmjs.com/generating-provenance-statements), so you can check that a version was built from this repository: `npm audit signatures`.
 - Each npm version includes an `npm-shrinkwrap.json`, so every install of that version gets the same runtime dependencies.
+
+## Supported setups
+
+| Setup                                                         | Works  | Notes                                                                                                                           |
+| ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Standalone Studio in its own folder or at the repository root | yes    | `studio: studio`, or `studio: .`                                                                                                |
+| Monorepo (Turborepo, Nx, npm, pnpm or yarn workspaces)        | yes    | The `sanity` binary is found in the Studio folder or any parent up to the repository root.                                      |
+| Studio embedded in a Next.js app                              | yes    | Point `studio` at the folder with `sanity.config.ts`. Pass `NEXT_PUBLIC_*` variables, see [above](#variables-the-studio-reads). |
+| Several workspaces in one Studio                              | yes    | One step per workspace, with `workspace`.                                                                                       |
+| Several datasets                                              | yes    | A comma-separated `SANITY_STUDIO_DATASET`.                                                                                      |
+| npm, pnpm, yarn 1, yarn with `nodeLinker: node-modules`, bun  | yes    | Install the dependencies before the action runs.                                                                                |
+| Yarn Plug'n'Play                                              | no     | There's no `node_modules/.bin/sanity` to run.                                                                                   |
+| Sanity Studio before 3.33, or Studio v2                       | no     | Stops with a message that names the version.                                                                                    |
+| GitHub Actions                                                | yes    | The comment, the job summary and annotations.                                                                                   |
+| GitLab, Bitbucket, CircleCI and other CI                      | CLI    | Run the CLI and post `--format md` yourself. Only the comment step is GitHub-specific.                                          |
+| GitHub merge queue (`merge_group`)                            | partly | Outside pull requests the base is `main`, so set `base` if your default branch differs. No comment is posted there.             |
+| Pull requests from forks                                      | skip   | Forks get no secrets, so the check skips with a warning and passes.                                                             |
 
 ## Limitations
 

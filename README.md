@@ -55,22 +55,27 @@ jobs:
 
 Change three values: your project ID, your dataset, and the Studio folder (`.` if `sanity.config.ts` is at the repository root). The project ID isn't a secret, so it can sit in the file. If `sanity.config.ts` defines several workspaces, also add `workspace: <name>` under `with:`. To check staging as well, list both datasets: `SANITY_STUDIO_DATASET: production,staging`. To compare with the schema bound to the dataset instead of `main`, set `base: deployed`, which has limits listed in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#the-deployed-schema).
 
+**Studio embedded in a Next.js app?** Point `studio:` at the app folder that holds `sanity.config.ts`. If the config reads `NEXT_PUBLIC_SANITY_PROJECT_ID` and `NEXT_PUBLIC_SANITY_DATASET`, as the `npm create sanity` setup does, add both under `env:` and list them in `pass-env:`. The Studio runs with a clean environment, so it only sees the variables you name. There's an [example in the reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#variables-the-studio-reads).
+
 **3. Open a pull request that changes the schema.** The comment appears when the job finishes.
 
-<details>
-<summary>Using pnpm, yarn, or a Studio with its own <code>package.json</code>?</summary>
-
-The Studio's dependencies only need to be installed before the action runs. Replace the `setup-node` and `npm ci` steps with what your repository uses:
+**Using pnpm?** Swap the `setup-node` and `npm ci` steps for these. `pnpm/action-setup` has to come first, so `setup-node` can cache the pnpm store:
 
 ```yaml
-# pnpm (action-setup has to come before setup-node for the cache)
 - uses: pnpm/action-setup@v6.1.1
 - uses: actions/setup-node@v7.1.0
   with:
     node-version: 22
     cache: pnpm
 - run: pnpm install --frozen-lockfile
+```
 
+<details>
+<summary>yarn, bun, or a Studio with its own lockfile</summary>
+
+The Studio's dependencies only need to be installed before the action runs, with whatever your repository uses:
+
+```yaml
 # yarn
 - uses: actions/setup-node@v7.1.0
   with:
@@ -78,7 +83,11 @@ The Studio's dependencies only need to be installed before the action runs. Repl
     cache: yarn
 - run: yarn install --frozen-lockfile
 
-# a Studio in a subfolder with its own lockfile
+# bun
+- uses: oven-sh/setup-bun@v2
+- run: bun install --frozen-lockfile
+
+# a Studio in a subfolder with its own package-lock.json
 - uses: actions/setup-node@v7.1.0
   with:
     node-version: 22
@@ -88,11 +97,39 @@ The Studio's dependencies only need to be installed before the action runs. Repl
   working-directory: studio
 ```
 
+Yarn's Plug'n'Play mode isn't supported, because it leaves no `node_modules` for the Sanity CLI to run from. `nodeLinker: node-modules` works.
+
 </details>
 
 To skip pull requests that don't touch the Studio, add a `paths` filter under `pull_request:`, as shown in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#behaviour). Most of the job's time is installing dependencies, so this saves the most.
 
-By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. To get the comment without a failing check, add `fail-on: none` under `with:`.
+## Block the merge, or only warn
+
+By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. Whether a failing check blocks the merge is up to your branch protection: it only blocks if you make it a required status check.
+
+Choose what fails with `fail-on`. Every rule that matches but isn't listed still shows in the comment, as a warning:
+
+```yaml
+with:
+  studio: studio
+  fail-on: data-loss # only lost data fails; new validation errors are warnings
+  # fail-on: none    # never fail, just report
+```
+
+To block by default but let a deliberate change through, name a label. When the pull request has it, the check passes, and the comment still lists what the change does and names the label that accepted it:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# ...
+with:
+  studio: studio
+  allow-label: schema-change-approved
+```
+
+The `labeled` and `unlabeled` types make the check run again when the label is added or removed. Anyone who can label pull requests can accept a change this way. The rules are listed in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#cli).
 
 ## Check the queries in your app
 
@@ -114,7 +151,7 @@ From the branch with your schema change:
 SANITY_AUTH_TOKEN=<viewer token> npx sanity-schema-impact --studio ./studio --project abc123xy --dataset production
 ```
 
-It compares against `main` by default (`--base <branch>` to change it) and prints the same report as a table.
+It compares against `main` by default (`--base <branch>` to change it) and prints the same report as a table. With pnpm, use `pnpm dlx sanity-schema-impact` in place of `npx sanity-schema-impact`.
 
 ## Safe to run
 
@@ -127,9 +164,11 @@ Custom validators in your Studio run during the check, with the token in their e
 
 ## Requirements
 
-- Sanity Studio 3.33 or newer (tested on 3.79 and 6.25)
-- Node 22.12 or newer
-- GitHub Actions for the pull request comment. The CLI runs anywhere.
+- Sanity Studio 3.33 or newer (tested on 3.79 and 6.25), standalone, in a monorepo, or embedded in a Next.js app
+- Node 22.12 or newer, with npm, pnpm, yarn or bun
+- GitHub Actions for the pull request comment. The CLI runs in any CI, and prints Markdown or JSON.
+
+The [supported setups](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#supported-setups) list what works and what doesn't.
 
 ## Documentation
 
