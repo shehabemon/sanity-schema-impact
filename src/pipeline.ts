@@ -103,45 +103,52 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     passEnv,
     ...workspace,
   };
-  // The head goes first, so a mistyped workspace is reported as missing from the Studio, and only
-  // a workspace the head has but the base doesn't gets the base-specific message.
-  await extractSchema({
-    ...target,
-    studioDir: headStudio,
-    repoRoot: root,
-    outputPath: headExtract,
-  });
-  try {
-    await extractSchema({
+  // Both extracts run at once, and both are waited for, so cleanup never removes the base checkout
+  // under a running process. The head's error wins: a mistyped workspace is then reported as
+  // missing from the Studio, and only a workspace the head has but the base doesn't gets the
+  // base-specific message.
+  const [headRun, baseRun] = await Promise.allSettled([
+    extractSchema({ ...target, studioDir: headStudio, repoRoot: root, outputPath: headExtract }),
+    extractSchema({
       ...target,
       studioDir: baseStudio,
       repoRoot: worktree,
       outputPath: baseExtract,
-    });
-  } catch (error) {
-    throw baseWorkspaceError(error, options.base);
-  }
+    }),
+  ]);
+  if (headRun.status === 'rejected') throw headRun.reason;
+  if (baseRun.status === 'rejected') throw baseWorkspaceError(baseRun.reason, options.base);
   const baseSchema = normalise(JSON.parse(await readFile(baseExtract, 'utf8')) as unknown);
   const headSchema = normalise(JSON.parse(await readFile(headExtract, 'utf8')) as unknown);
   const changes = diffSchemas(baseSchema, headSchema);
 
-  const impact = await measureImpact(changes, reader);
+  const shared = {
+    projectId: options.projectId,
+    dataset: options.dataset,
+    token,
+    runner,
+    reader,
+    passEnv,
+    ...workspace,
+  };
+  // The counts and the two validation runs don't depend on each other, so they run together.
+  const [impactRun, beforeRun, afterRun] = await Promise.allSettled([
+    measureImpact(changes, reader),
+    options.skipValidation
+      ? Promise.resolve(undefined)
+      : validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree }),
+    options.skipValidation
+      ? Promise.resolve(undefined)
+      : validateStudio({ ...shared, studioDir: headStudio, repoRoot: root }),
+  ]);
+  const impact = settledValue(impactRun);
+  const before = settledValue(beforeRun);
+  const after = settledValue(afterRun);
 
   let validation: ValidationSection;
-  if (options.skipValidation) {
+  if (before === undefined || after === undefined) {
     validation = { skipped: SKIPPED_VALIDATION };
   } else {
-    const shared = {
-      projectId: options.projectId,
-      dataset: options.dataset,
-      token,
-      runner,
-      reader,
-      passEnv,
-      ...workspace,
-    };
-    const before = await validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree });
-    const after = await validateStudio({ ...shared, studioDir: headStudio, repoRoot: root });
     const comparison = compareValidation(before, after);
     validation = { introduced: comparison.groups, resolvedCount: comparison.resolved.length };
   }
@@ -156,6 +163,12 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     validation,
   });
   return { ...report, failures: evaluate(report, options.failOn) };
+}
+
+/** The value of a settled run, or its error. */
+function settledValue<T>(run: PromiseSettledResult<T>): T {
+  if (run.status === 'rejected') throw run.reason;
+  return run.value;
 }
 
 /**
