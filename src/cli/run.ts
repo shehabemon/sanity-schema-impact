@@ -19,7 +19,8 @@ import { runPipeline } from '../pipeline.js';
 import { describeResult } from '../report/describe.js';
 import { toJson } from '../report/json.js';
 import { toMarkdown } from '../report/markdown.js';
-import { NO_FOLDS, type Report } from '../report/model.js';
+import { datasetReports, NO_FOLDS, type Report } from '../report/model.js';
+import type { ImpactResult } from '../impact/run.js';
 import { toTable } from '../report/table.js';
 import { resolvePassEnv } from '../studio-env.js';
 import { VERSION } from '../version.js';
@@ -66,7 +67,7 @@ Options:
   --fail-on <rules>     Comma-separated rules that make the exit code 1 (default: data-loss,newly-required,validation-error)
   --skip-validation     Skip the validation diff
   --project <id>        Sanity project ID (default: SANITY_STUDIO_PROJECT_ID)
-  --dataset <name>      Dataset name (default: SANITY_STUDIO_DATASET)
+  --dataset <names>     Dataset, or comma-separated datasets to check in one run (default: SANITY_STUDIO_DATASET)
   --workspace <name>    Studio workspace to check, for a Studio with more than one
   --queries <dirs>      Comma-separated app folders whose GROQ queries are checked against the change
   --migrations          Write migration scaffolds to <studio>/migrations
@@ -115,7 +116,8 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
 
   const { options } = parsed;
   const projectId = options.project ?? deps.env['SANITY_STUDIO_PROJECT_ID'] ?? '';
-  const dataset = options.dataset ?? deps.env['SANITY_STUDIO_DATASET'] ?? '';
+  const datasets = splitList(options.dataset ?? deps.env['SANITY_STUDIO_DATASET'] ?? '');
+  const dataset = datasets[0] ?? '';
   const token = deps.env['SANITY_AUTH_TOKEN'] ?? '';
   if (projectId.trim() === '') {
     deps.stderr.write('Set --project or SANITY_STUDIO_PROJECT_ID.\n');
@@ -170,6 +172,19 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
       passEnv,
       ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
       ...(queryDirs.length === 0 ? {} : { queryDirs }),
+      ...(datasets.length > 1
+        ? {
+            otherDatasets: datasets.slice(1).map((other) => ({
+              dataset: other,
+              reader: deps.createReader({
+                projectId,
+                dataset: other,
+                token,
+                apiVersion: API_VERSION,
+              }),
+            })),
+          }
+        : {}),
       display: {
         ...(options.baseName === undefined ? {} : { base: options.baseName }),
         ...(options.headName === undefined ? {} : { head: options.headName }),
@@ -260,8 +275,39 @@ async function runComment(file: string, deps: RunDeps): Promise<number> {
 }
 
 /** Writes the migration scaffolds. Progress goes to stderr, so stdout stays the report. */
+/** A comma-separated value as a list, without blanks or repeats. */
+function splitList(value: string): string[] {
+  const items = value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  return [...new Set(items)];
+}
+
+function documentTotal(result: ImpactResult): number {
+  return 'published' in result ? result.published + result.drafts + result.versions : 0;
+}
+
+/**
+ * Each change once, with the counts of the dataset where it touches the most documents, so a
+ * migration is written when any checked dataset needs it.
+ */
+function widestResults(report: Report): ImpactResult[] {
+  const byChange = new Map<string, ImpactResult>();
+  for (const each of datasetReports(report)) {
+    for (const result of each.changes) {
+      const key = JSON.stringify(result.change);
+      const seen = byChange.get(key);
+      if (seen === undefined || documentTotal(result) > documentTotal(seen)) {
+        byChange.set(key, result);
+      }
+    }
+  }
+  return [...byChange.values()];
+}
+
 async function reportScaffolds(report: Report, root: string, deps: RunDeps): Promise<void> {
-  const plan = planScaffolds(report.changes);
+  const plan = planScaffolds(widestResults(report));
   const summary = await writeScaffolds(plan.scaffolds, root);
   for (const slug of summary.existing) {
     deps.stderr.write(`Skipped ${slug}: ${join(root, slug)} already exists.\n`);

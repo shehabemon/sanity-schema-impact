@@ -257,4 +257,33 @@ describe('runPipeline', () => {
     ).rejects.toThrow('The query folders must be inside the repository.');
     await cleanup.run();
   });
+
+  it('counts and validates each dataset, and fails on the rules any of them match', async () => {
+    const staging: SanityReader = {
+      fetch: <T>(query: string): Promise<T> => {
+        if (query.startsWith('count(')) return Promise.resolve(3 as T);
+        const ids = [...query.matchAll(/"(\d+)": \{/g)].map((match) => match[1] ?? '');
+        return Promise.resolve(
+          Object.fromEntries(
+            ids.map((id) => [id, { published: 0, drafts: 0, versions: 0, sample: [] }]),
+          ) as T,
+        );
+      },
+    };
+    const cleanup = createCleanup();
+    const report = await runPipeline({
+      ...options(cleanup, { skipValidation: true }),
+      otherDatasets: [{ dataset: 'staging', reader: staging }],
+    });
+    await cleanup.run();
+
+    expect(report.dataset).toBe('fixture');
+    expect(
+      report.datasets?.map((each) => [each.dataset, each.summary.affected, each.failures]),
+    ).toEqual([
+      ['fixture', 1, ['data-loss']],
+      ['staging', 0, []],
+    ]);
+    expect(report.failures).toEqual(['data-loss']);
+  });
 });

@@ -18,7 +18,12 @@ import { normalise } from './diff/normalise.js';
 import { diffSchemas } from './diff/classify.js';
 import { measureImpact } from './impact/run.js';
 import { evaluate, type FailRule } from './report/fail-on.js';
-import { buildReport, type Report, type ValidationSection } from './report/model.js';
+import {
+  buildReport,
+  type DatasetReport,
+  type Report,
+  type ValidationSection,
+} from './report/model.js';
 import { compareValidation, validateStudio } from './validation/run.js';
 import type { SchemaType } from 'groq-js';
 import { scanSources } from './adapters/source-files.js';
@@ -48,6 +53,13 @@ export interface PipelineOptions {
   readonly workspace?: string;
   /** Absolute app folders inside the repository to look for GROQ queries in. */
   readonly queryDirs?: readonly string[];
+  /** More datasets to count and validate, after `dataset`. Each needs a reader of its own. */
+  readonly otherDatasets?: readonly DatasetTarget[];
+}
+
+export interface DatasetTarget {
+  readonly dataset: string;
+  readonly reader: SanityReader;
 }
 
 export interface DisplayNames {
@@ -132,48 +144,66 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
       ? undefined
       : await checkAppQueries(options.queryDirs, root, baseRaw, headRaw);
 
-  const shared = {
-    projectId: options.projectId,
-    dataset: options.dataset,
-    token,
-    runner,
-    reader,
-    passEnv,
-    ...workspace,
+  const measure = async (dataset: string, reader: SanityReader): Promise<Report> => {
+    const shared = {
+      projectId: options.projectId,
+      dataset,
+      token,
+      runner,
+      reader,
+      passEnv,
+      ...workspace,
+    };
+    // The counts and the two validation runs don't depend on each other, so they run together.
+    const [impactRun, beforeRun, afterRun] = await Promise.allSettled([
+      measureImpact(changes, reader),
+      options.skipValidation
+        ? Promise.resolve(undefined)
+        : validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree }),
+      options.skipValidation
+        ? Promise.resolve(undefined)
+        : validateStudio({ ...shared, studioDir: headStudio, repoRoot: root }),
+    ]);
+    const impact = settledValue(impactRun);
+    const before = settledValue(beforeRun);
+    const after = settledValue(afterRun);
+
+    let validation: ValidationSection;
+    if (before === undefined || after === undefined) {
+      validation = { skipped: SKIPPED_VALIDATION };
+    } else {
+      const comparison = compareValidation(before, after);
+      validation = { introduced: comparison.groups, resolvedCount: comparison.resolved.length };
+    }
+
+    const report = buildReport({
+      base: { ref: options.display?.base ?? options.base, sha: baseSha },
+      head,
+      projectId: options.projectId,
+      dataset,
+      ...workspace,
+      impact,
+      validation,
+      ...(queries === undefined ? {} : { queries }),
+    });
+    return { ...report, failures: evaluate(report, options.failOn) };
   };
-  // The counts and the two validation runs don't depend on each other, so they run together.
-  const [impactRun, beforeRun, afterRun] = await Promise.allSettled([
-    measureImpact(changes, reader),
-    options.skipValidation
-      ? Promise.resolve(undefined)
-      : validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree }),
-    options.skipValidation
-      ? Promise.resolve(undefined)
-      : validateStudio({ ...shared, studioDir: headStudio, repoRoot: root }),
-  ]);
-  const impact = settledValue(impactRun);
-  const before = settledValue(beforeRun);
-  const after = settledValue(afterRun);
 
-  let validation: ValidationSection;
-  if (before === undefined || after === undefined) {
-    validation = { skipped: SKIPPED_VALIDATION };
-  } else {
-    const comparison = compareValidation(before, after);
-    validation = { introduced: comparison.groups, resolvedCount: comparison.resolved.length };
-  }
-
-  const report = buildReport({
-    base: { ref: options.display?.base ?? options.base, sha: baseSha },
-    head,
-    projectId: options.projectId,
-    dataset: options.dataset,
-    ...workspace,
-    impact,
-    validation,
-    ...(queries === undefined ? {} : { queries }),
-  });
-  return { ...report, failures: evaluate(report, options.failOn) };
+  // One dataset at a time, so no more than two Studio processes run at once.
+  const primary = await measure(options.dataset, reader);
+  const others = options.otherDatasets ?? [];
+  if (others.length === 0) return primary;
+  const reports = [primary];
+  for (const target of others) reports.push(await measure(target.dataset, target.reader));
+  const datasets: DatasetReport[] = reports.map((report) => ({
+    dataset: report.dataset,
+    summary: report.summary,
+    changes: report.changes,
+    validation: report.validation,
+    failures: report.failures,
+  }));
+  const failures = [...new Set(reports.flatMap((report) => report.failures))];
+  return { ...primary, datasets, failures };
 }
 
 /**

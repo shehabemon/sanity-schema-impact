@@ -185,6 +185,24 @@ describe('runCli', () => {
     expect(err.join('')).toContain('No Studio directory at');
   });
 
+  it('exits 2 when a --queries folder does not exist', async () => {
+    const env = {
+      SANITY_STUDIO_PROJECT_ID: 'p',
+      SANITY_STUDIO_DATASET: 'd',
+      SANITY_AUTH_TOKEN: 's',
+    };
+    const { deps, err } = harness(env);
+    expect(await runCli(['--studio', '.', '--queries', 'no/such/app'], deps)).toBe(2);
+    expect(err.join('')).toBe('No folder at no/such/app to look for queries in.\n');
+  });
+
+  it('asks for a dataset when the list holds only blanks', async () => {
+    const env = { SANITY_STUDIO_PROJECT_ID: 'p', SANITY_AUTH_TOKEN: 's' };
+    const { deps, err } = harness(env);
+    expect(await runCli(['--studio', '.', '--dataset', ' , '], deps)).toBe(2);
+    expect(err.join('')).toBe('Set --dataset or SANITY_STUDIO_DATASET.\n');
+  });
+
   it('exits 2 and names the variable when a --pass-env name is not set', async () => {
     const env = {
       SANITY_STUDIO_PROJECT_ID: 'p',

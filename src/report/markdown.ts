@@ -1,5 +1,6 @@
 import { describeResult, documentsPhrase } from './describe.js';
 import {
+  datasetReports,
   hasNoImpact,
   NO_FOLDS,
   rowFolds,
@@ -33,7 +34,10 @@ export function commentMarker(workspace?: string): string {
 
 function targetText(report: Report): string {
   const workspace = report.workspace === undefined ? '' : `, workspace \`${report.workspace}\``;
-  return `project \`${report.projectId}\`, dataset \`${report.dataset}\`${workspace}`;
+  const names = datasetReports(report).map((each) => `\`${each.dataset}\``);
+  const datasets =
+    names.length === 1 ? `dataset ${names.join('')}` : `datasets ${names.join(', ')}`;
+  return `project \`${report.projectId}\`, ${datasets}${workspace}`;
 }
 
 const MAX_GROUP_ROWS = 25;
@@ -175,30 +179,66 @@ function validationSection(report: Report): string[] {
   return lines;
 }
 
+function rules(failures: readonly string[]): string {
+  return failures.map((rule) => `\`${rule}\``).join(', ');
+}
+
+/** With several datasets, each dataset that failed is named with its own rules. */
 function resultLine(report: Report): string {
   if (report.failures.length === 0) return 'No rules failed.';
-  return `Failed rules: ${report.failures.map((rule) => `\`${rule}\``).join(', ')}.`;
+  if (report.datasets === undefined) return `Failed rules: ${rules(report.failures)}.`;
+  const parts = report.datasets
+    .filter((dataset) => dataset.failures.length > 0)
+    .map((dataset) => `${rules(dataset.failures)} in \`${dataset.dataset}\``);
+  return `Failed rules: ${parts.join('; ')}.`;
+}
+
+/** Structure and validation for one dataset, under headings of the given level. */
+function datasetSections(report: Report, heading: string): string[] {
+  return [
+    `${heading} Structure`,
+    '',
+    ...structureSection(report),
+    '',
+    `${heading} Validation`,
+    '',
+    ...validationSection(report),
+    '',
+  ];
 }
 
 /** The PR comment body. It holds no timestamp, so the same inputs give the same text. */
 export function toMarkdown(report: Report): string {
+  const queries =
+    report.queries === undefined ? [] : ['### Queries', '', ...queriesSection(report.queries), ''];
+  const body =
+    report.datasets === undefined
+      ? [
+          '### Structure',
+          '',
+          ...structureSection(report),
+          '',
+          ...queries,
+          '### Validation',
+          '',
+          ...validationSection(report),
+          '',
+        ]
+      : [
+          ...datasetReports(report).flatMap((each) => [
+            `### Dataset \`${each.dataset}\``,
+            '',
+            ...datasetSections(each, '####'),
+          ]),
+          ...queries,
+        ];
   const lines = [
     commentMarker(report.workspace),
     '## Schema impact',
     '',
     `${refText(report.base)} to ${refText(report.head)}, ${targetText(report)}.`,
     '',
-    '### Structure',
-    '',
-    ...structureSection(report),
-    '',
-    ...(report.queries === undefined
-      ? []
-      : ['### Queries', '', ...queriesSection(report.queries), '']),
-    '### Validation',
-    '',
-    ...validationSection(report),
-    '',
+    ...body,
     '### Result',
     '',
     resultLine(report),

@@ -453,3 +453,37 @@ describe('toMarkdown queries section', () => {
     expect(text).toContain('| `web/a.ts:7` | `size()` is not a constant |');
   });
 });
+
+describe('toMarkdown with several datasets', () => {
+  it('gives each dataset its own structure and validation, and names the datasets that failed', () => {
+    const first = buildReport(input({ impact: [removed] }));
+    const quiet = { ...removed, published: 0, drafts: 0, versions: 0, sample: [] };
+    const report = {
+      ...first,
+      failures: ['data-loss'],
+      datasets: [
+        {
+          dataset: 'fixture',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: ['data-loss'],
+        },
+        {
+          dataset: 'staging',
+          summary: first.summary,
+          changes: [quiet],
+          validation: first.validation,
+          failures: [],
+        },
+      ],
+    };
+    const text = toMarkdown(report);
+
+    expect(text).toContain('project `proj1`, datasets `fixture`, `staging`.');
+    expect(text).toContain('### Dataset `fixture`\n\n#### Structure');
+    expect(text).toContain('### Dataset `staging`\n\n#### Structure');
+    expect(text.match(/#### Validation/g)).toHaveLength(2);
+    expect(text).toContain('Failed rules: `data-loss` in `fixture`.');
+  });
+});

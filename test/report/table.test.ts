@@ -186,3 +186,34 @@ describe('toTable queries section', () => {
     expect(text).toContain('  1 query could not be checked. The JSON report lists them.');
   });
 });
+
+describe('toTable with several datasets', () => {
+  it('prints a block per dataset and names the datasets that failed', () => {
+    const first = report(['data-loss']);
+    const withDatasets: Report = {
+      ...first,
+      datasets: [
+        {
+          dataset: 'fixture',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: ['data-loss'],
+        },
+        {
+          dataset: 'staging',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: [],
+        },
+      ],
+    };
+    const text = toTable(withDatasets, { colour: false });
+
+    expect(text).toContain('project proj1, datasets fixture, staging');
+    expect(text).toContain('Dataset fixture');
+    expect(text).toContain('Dataset staging');
+    expect(text).toContain('Failed: data-loss in fixture');
+  });
+});
