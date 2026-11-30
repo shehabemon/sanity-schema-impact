@@ -40,7 +40,7 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
 - The action fetches the base branch tip itself, so a default `actions/checkout` is enough.
 - The action installs `sanity-schema-impact` from npm, at the version of the action you use.
 - The step exits with the CLI's exit code, so `fail-on` decides whether the check fails. A comment that can't be posted is reported as a failed step, and it doesn't hide the check's result.
-- The comment is found by its first line, `<!-- sanity-schema-impact -->`, and updated in place. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
+- The comment is found by its first line, `<!-- sanity-schema-impact -->`, and updated in place. Only a comment from a bot or from the token's own user is reused, so a marked comment from anyone else is left alone. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
 - The report is also written to the job summary.
 - On a pull request the report names the pull request's branch and head commit. The checkout is the merge commit, so the report doesn't show that SHA.
 - A pull request that doesn't change the schema still gets a comment, saying "No schema changes found". To skip those runs, add a `paths` filter:
@@ -52,7 +52,7 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
         - 'studio/**'
   ```
 
-- Pin a full commit SHA if your policy requires it (`uses: shehabemon/sanity-schema-impact@<sha> # v0.1.1`). Releases are tagged `v0.x.y`, and `v0` follows the latest `v0.x.y`.
+- Pin a full commit SHA if your policy requires it (`uses: shehabemon/sanity-schema-impact@<sha> # v0.1.2`). Releases are tagged `v0.x.y`, and `v0` follows the latest `v0.x.y`.
 
 ### Posting the comment from another CI
 
@@ -141,6 +141,7 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - The tool is read-only. It never writes to a dataset, and migration scaffolds are files that you review and run yourself.
 - The token is read from `SANITY_AUTH_TOKEN` and is never printed in a report or a log.
 - npm releases are published from CI with [provenance](https://docs.npmjs.com/generating-provenance-statements), so you can check that a version was built from this repository: `npm audit signatures`.
+- Each npm version includes an `npm-shrinkwrap.json`, so every install of that version gets the same runtime dependencies.
 
 ## Limitations
 

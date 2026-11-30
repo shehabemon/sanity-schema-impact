@@ -146,7 +146,12 @@ async function handleApi(request: IncomingMessage, response: ServerResponse): Pr
   if (method === 'GET' && path === '/repos/acme/shop/issues/7/comments') {
     json(
       200,
-      existingComments.map((c) => ({ ...c, created_at: '2026-01-01T00:00:00Z' })),
+      // GitHub names the author of every comment. The runner token's comments are from the bot.
+      existingComments.map((c) => ({
+        ...c,
+        created_at: '2026-01-01T00:00:00Z',
+        user: { login: 'github-actions[bot]', type: 'Bot' },
+      })),
     );
   } else if (method === 'POST' && path === '/repos/acme/shop/issues/7/comments') {
     json(201, { id: 21 });

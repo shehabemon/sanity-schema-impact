@@ -657,3 +657,27 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** The README was 180 lines, and every input, option, scaffold rule and limitation sat between the intro and the first working run. Its quick start also didn't run as written: `install: 'true'` calls pnpm, which GitHub's Ubuntu runners don't ship, and it called the project and dataset variables optional, though the Action has no other way to get them.
 - **Choice:** The README keeps the intro, then shows a rendered comment, three setup steps with an explicit `npm ci` step and the project ID written in the file, a local run, short safety notes and links. The full tables, scaffold rules, security notes and limitations move to `docs/reference.md`. The links are absolute GitHub URLs, because `docs/` isn't in the npm package and the npm page renders the same README.
 - **Trade-off:** Details are one click away instead of on the page. The npm page only shows the new README after the next publish.
+
+## 110. A deleted type's whole-document markers fold onto its row
+
+- **Context:** With a type deleted, `documents validate` skips each of its documents and writes two markers on the whole document: a `document.unknown-type` warning, and an error with no code saying validation is incomplete. I checked both on a copy of the fixture Studio with `category` removed. They showed as two validation rows that repeated the "orphans" row, and the error also failed `validation-error`.
+- **Choice:** A third fold kind, `unknown-type`, takes any group with an empty path on a document whose type the change deleted. The row says the Studio flags the type as unknown. The groups are left out of `--fail-on`, the same as unknown-field groups, because the deletion already fails `data-loss` when documents are left. The test fixture is the real validator output.
+- **Trade-off:** The fold matches on the empty path, not on the code or message, so it holds for v3 wording I haven't seen. A whole-document marker on a deleted type for some other reason would be folded too, but the Studio doesn't validate those documents at all, so there's nothing else for it to report.
+
+## 111. The marked comment must be from a bot or the token's own user
+
+- **Context:** Entry 65 matched the comment by its marker alone. On a public repository anyone can comment, so a stranger who posts the marker first would get the report written into their comment, or make the run fail editing it. The security audit flagged it.
+- **Choice:** A marked comment is reused only when its author is a bot, or is the user behind the token. The Actions token and GitHub App tokens post as bots. A personal token posts as its user, whose login comes from `GET /user`. That call only happens when a marked comment came from a non-bot, so the usual run makes no extra request. When GitHub refuses `/user`, which it does for App tokens, only bot comments count. This replaces the trade-off in entry 65.
+- **Trade-off:** Another GitHub App on the repository could still post the marker, but only apps the owner installed can comment as a bot. A personal token whose `/user` lookup fails posts a new comment instead of updating its old one.
+
+## 112. The published package carries an `npm-shrinkwrap.json`
+
+- **Context:** The Action installs the CLI at an exact version, but `@sanity/client` was `^8.17.0`, so each run resolved its newest 8.x and the seven packages under it. Those run in a process that has the user's Sanity token.
+- **Choice:** The release job makes an `npm-shrinkwrap.json` from `package.json` without `devDependencies`, in an empty folder, and adds it to the package. npm installs a CLI's shrinkwrap as written, so every install of a version gets the same eight packages. The file isn't committed. The repository keeps its pnpm lockfile, and `.gitignore` lists the shrinkwrap so a local pack can't add it by mistake. A local test showed npm ignores a shrinkwrap in a local tarball, because the registry flag that turns it on is only set at publish, so the first prerelease checks it on the registry.
+- **Trade-off:** A fix in a dependency reaches users only through a new release. Dependabot alerts on the repository say when one is due.
+
+## 113. Actions are pinned by commit SHA, and publishing is its own job
+
+- **Context:** The release job installed every dev dependency and ran `pnpm/action-setup`, a third-party action pinned by tag, in the same job that could get an npm publish token. A moved tag or a bad dependency could have published under my name.
+- **Choice:** Every action in the workflows and in `action.yml` is pinned by commit SHA, with the version in a comment. `release.yml` has two jobs. `build` installs, runs the checks, packs, and checks the tarball's contents. `publish` gets `id-token: write`, downloads the tarball and runs `npm publish` on it, with no install, no checkout and only GitHub's own actions. The file name stays the same, so npm's trusted-publisher setting still matches.
+- **Trade-off:** Updating an action means looking up its SHA, which a Dependabot config for Actions can do later. The tarball check is a short list of files, not a full comparison.

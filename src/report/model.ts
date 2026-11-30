@@ -56,12 +56,12 @@ export interface Report {
 }
 
 /** A validation group that repeats a fact a structural row already states. */
-export type FoldKind = 'unknown-field' | 'required';
+export type FoldKind = 'unknown-field' | 'required' | 'unknown-type';
 
 /** Documents the Studio flags, per fold kind, on one change row. */
 export type RowFolds = Readonly<Record<FoldKind, number>>;
 
-export const NO_FOLDS: RowFolds = { 'unknown-field': 0, required: 0 };
+export const NO_FOLDS: RowFolds = { 'unknown-field': 0, required: 0, 'unknown-type': 0 };
 
 export interface Folded {
   /** Groups that were not folded onto a row. */
@@ -123,6 +123,16 @@ function isRequiredGroup(group: MarkerGroup): boolean {
   return group.code === '' && group.message === 'Required';
 }
 
+/**
+ * True for a group on the whole document rather than a field. The Studio skips validating a
+ * document whose type is gone and writes two such markers instead: an `document.unknown-type`
+ * warning and an error with no code saying validation is incomplete. The fold only takes them for
+ * a type the change deleted, so the wording doesn't matter, including on Sanity v3.
+ */
+function isWholeDocumentGroup(group: MarkerGroup): boolean {
+  return group.pathPattern === '';
+}
+
 const FOLDS: Record<FoldKind, Fold> = {
   'unknown-field': {
     matchesGroup: isUnknownFieldGroup,
@@ -138,9 +148,16 @@ const FOLDS: Record<FoldKind, Fold> = {
     matchesChildPath: (groupPath, rowPath) => groupPath.startsWith(`${rowPath}.`),
     combine: Math.max,
   },
+  // Both markers cover the same documents, so the row takes the largest count.
+  'unknown-type': {
+    matchesGroup: isWholeDocumentGroup,
+    matchesChange: (change) => change.kind === 'removed-type',
+    matchesChildPath: () => false,
+    combine: Math.max,
+  },
 };
 
-const FOLD_KINDS: readonly FoldKind[] = ['unknown-field', 'required'];
+const FOLD_KINDS: readonly FoldKind[] = ['unknown-field', 'required', 'unknown-type'];
 
 /** The rule text for a row: the code and message, or the message alone when there's no code. */
 export function ruleLabel(code: string, message: string): string {
@@ -148,21 +165,15 @@ export function ruleLabel(code: string, message: string): string {
 }
 
 /**
- * Hides the validation groups that repeat a structural row and counts their documents on the row.
- * A removed field's documents fail the Studio's unknown-field check, and a newly required field's
- * empty documents fail its required check. Both facts are already on the row, so the raw groups
- * stay in the report and the table shows the row's note instead. `hide` lists the kinds to fold,
- * and both kinds by default.
- */
-/**
  * The row a group folds onto. An exact path match wins. Otherwise a fold may take a child path,
- * and the first such row is used.
+ * and the first such row is used. A deleted type's row has no path and stands for the whole
+ * document, so it matches the empty path.
  */
 function findRow(changes: readonly ImpactResult[], group: MarkerGroup, fold: Fold): number {
   const sameDocumentType = (result: ImpactResult): boolean =>
     result.change.docType === group.documentType && fold.matchesChange(result.change);
   const exact = changes.findIndex((result) => {
-    const path = pathOf(result.change);
+    const path = pathOf(result.change) ?? '';
     return sameDocumentType(result) && path === group.pathPattern;
   });
   if (exact !== -1) return exact;
@@ -176,6 +187,13 @@ function findRow(changes: readonly ImpactResult[], group: MarkerGroup, fold: Fol
   });
 }
 
+/**
+ * Hides the validation groups that repeat a structural row and counts their documents on the row.
+ * A removed field's documents fail the Studio's unknown-field check, a newly required field's
+ * empty documents fail its required check, and a deleted type's documents can't be validated at
+ * all. Each fact is already on the row, so the raw groups stay in the report and the table shows
+ * the row's note instead. `hide` lists the kinds to fold, and every kind by default.
+ */
 export function foldGroups(
   changes: readonly ImpactResult[],
   groups: readonly MarkerGroup[],
@@ -209,10 +227,11 @@ export function visibleGroups(report: Report): readonly MarkerGroup[] {
 
 /**
  * The groups `--fail-on` evaluates. A folded Required group still counts, so hiding it doesn't
- * stop the check failing. A folded unknown-field group doesn't count, as before.
+ * stop the check failing. Folded unknown-field and unknown-type groups don't count: the removal
+ * they come from already fails `data-loss` when it leaves documents behind.
  */
 export function ruleGroups(report: Report): readonly MarkerGroup[] {
-  return foldedValidation(report, ['unknown-field']).groups;
+  return foldedValidation(report, ['unknown-field', 'unknown-type']).groups;
 }
 
 /** The folds on each change row, keyed by index in `report.changes`. */
@@ -233,7 +252,8 @@ function touchesNoDocuments(change: Change): boolean {
  */
 export function hasNoImpact(result: ImpactResult, folds: RowFolds | undefined): boolean {
   if (!('published' in result)) return touchesNoDocuments(result.change);
-  const flagged = folds === undefined ? 0 : folds['unknown-field'] + folds.required;
+  const flagged =
+    folds === undefined ? 0 : folds['unknown-field'] + folds.required + folds['unknown-type'];
   return result.published + result.drafts + result.versions === 0 && flagged === 0;
 }
 

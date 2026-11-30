@@ -13,10 +13,17 @@ const MAX_ERROR_MESSAGE = 200;
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+export interface CommentAuthor {
+  readonly login: string;
+  /** `Bot` for GitHub Apps, including the Actions token. `User` for people and personal tokens. */
+  readonly type: string;
+}
+
 export interface IssueComment {
   readonly id: number;
   readonly body: string;
   readonly created_at: string;
+  readonly author: CommentAuthor;
 }
 
 export interface PullRequestContext {
@@ -54,18 +61,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function isMarked(comment: IssueComment, marker: string): boolean {
+  return comment.body.trimStart().startsWith(marker);
+}
+
 /**
- * The newest comment whose body starts with `marker`. Matching on the marker alone is deliberate:
- * a token passed as `github-token` may be a personal token, and its comments are authored by a
- * user, not a bot. Filtering on the bot type would then post a new comment on every run.
+ * The newest comment that starts with `marker` and that this tool could have written: one from a
+ * bot, or from `ownLogin`, the user behind a personal token. Anyone can comment on a public pull
+ * request, so a stranger's comment that starts with the marker is skipped, and the report never
+ * lands under their name.
  */
 export function findMarkedComment(
   comments: readonly IssueComment[],
   marker: string,
+  ownLogin?: string,
 ): IssueComment | undefined {
   let found: IssueComment | undefined;
   for (const comment of comments) {
-    if (!comment.body.trimStart().startsWith(marker)) continue;
+    if (!isMarked(comment, marker)) continue;
+    const ours = comment.author.type === 'Bot' || comment.author.login === ownLogin;
+    if (!ours) continue;
     if (found === undefined || isNewer(comment, found)) found = comment;
   }
   return found;
@@ -130,17 +145,36 @@ function parseComment(value: unknown): IssueComment {
   if (!isRecord(value) || typeof value['id'] !== 'number') {
     throw new Error('GitHub API returned a comment without an id.');
   }
+  const user = isRecord(value['user']) ? value['user'] : {};
   return {
     id: value['id'],
     body: typeof value['body'] === 'string' ? value['body'] : '',
     created_at: typeof value['created_at'] === 'string' ? value['created_at'] : '',
+    author: {
+      login: typeof user['login'] === 'string' ? user['login'] : '',
+      type: typeof user['type'] === 'string' ? user['type'] : '',
+    },
   };
+}
+
+/**
+ * The login behind the token, or undefined when GitHub won't say. The Actions token and other
+ * GitHub App tokens get a 403 here, and their comments are from a bot anyway.
+ */
+async function tokenLogin(call: ApiCall, apiRoot: string): Promise<string | undefined> {
+  try {
+    const { data } = await call('GET', `${apiRoot}/user`);
+    return isRecord(data) && typeof data['login'] === 'string' ? data['login'] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Creates the pull request comment, or updates the one that starts with the marker. Every page
  * of comments is read first, following the Link header. A Link header that points off the API
- * host is refused, so the token never goes anywhere else.
+ * host is refused, so the token never goes anywhere else. The token's own login is looked up only
+ * when a marked comment came from someone other than a bot.
  */
 export async function upsertComment(options: UpsertOptions): Promise<UpsertResult> {
   const { token, owner, repo, number } = options;
@@ -158,7 +192,11 @@ export async function upsertComment(options: UpsertOptions): Promise<UpsertResul
     `${repoPath}/issues/${String(number)}/comments`,
     apiRoot,
   );
-  const existing = findMarkedComment(comments, marker);
+  const needsLogin = comments.some(
+    (comment) => isMarked(comment, marker) && comment.author.type !== 'Bot',
+  );
+  const ownLogin = needsLogin ? await tokenLogin(call, apiRoot) : undefined;
+  const existing = findMarkedComment(comments, marker, ownLogin);
   if (existing !== undefined) {
     const updated = parseComment(
       (await call('PATCH', `${repoPath}/issues/comments/${String(existing.id)}`, { body })).data,

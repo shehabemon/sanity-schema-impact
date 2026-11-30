@@ -7,3 +7,5 @@ fixtures/studio/dist
 *.ndjson
 .DS_Store
 !test/fixtures/**/*.ndjson
+npm-shrinkwrap.json
+*.tgz

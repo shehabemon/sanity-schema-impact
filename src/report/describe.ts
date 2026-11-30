@@ -91,5 +91,6 @@ export function describeResult(result: ImpactResult, folds: RowFolds): string {
   const notes: string[] = [];
   if (folds['unknown-field'] > 0) notes.push('Studio also flags these as unknown fields');
   if (folds.required > 0) notes.push(requiredNote(folds.required, documentTotal(result)));
+  if (folds['unknown-type'] > 0) notes.push('Studio also flags this type as unknown');
   return notes.length === 0 ? sentence : `${sentence}; ${notes.join('; ')}`;
 }
