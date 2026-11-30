@@ -185,9 +185,15 @@ importers:
 
   .:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.15
+        version: 7.29.15
       '@sanity/client':
         specifier: ^8.17.0
         version: 8.17.0(vitest@5.1.2)
+      groq-js:
+        specifier: ^2.0.3
+        version: 2.0.3
     devDependencies:
       '@faker-js/faker':
         specifier: ^10.6.0
