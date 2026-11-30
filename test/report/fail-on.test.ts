@@ -40,9 +40,19 @@ const titleError = {
 };
 
 describe('parseFailOn', () => {
-  it('uses data-loss, newly-required and validation-error when no value is given', () => {
-    expect(parseFailOn(undefined)).toEqual(['data-loss', 'newly-required', 'validation-error']);
-    expect(DEFAULT_FAIL_ON).toEqual(['data-loss', 'newly-required', 'validation-error']);
+  it('uses data-loss, newly-required, type-changed and validation-error when no value is given', () => {
+    expect(parseFailOn(undefined)).toEqual([
+      'data-loss',
+      'newly-required',
+      'type-changed',
+      'validation-error',
+    ]);
+    expect(DEFAULT_FAIL_ON).toEqual([
+      'data-loss',
+      'newly-required',
+      'type-changed',
+      'validation-error',
+    ]);
   });
 
   it('reads a comma-separated list and ignores surrounding spaces', () => {
@@ -54,7 +64,7 @@ describe('parseFailOn', () => {
 
   it('rejects an unknown rule and lists the valid names', () => {
     expect(() => parseFailOn('data-loss,breaking')).toThrow(
-      'Unknown --fail-on rule "breaking". Use one of: data-loss, newly-required, options-changed, validation-error, validation-warning, query-change, any, none.',
+      'Unknown --fail-on rule "breaking". Use one of: data-loss, newly-required, type-changed, options-changed, validation-error, validation-warning, query-change, any, none.',
     );
   });
 
@@ -111,6 +121,69 @@ describe('evaluate', () => {
     const counted = { ...required, published: 3 };
     expect(evaluate(buildReport(input({ impact: [counted] })), ['newly-required'])).toEqual([
       'newly-required',
+    ]);
+  });
+
+  it('matches newly-required for a required field that was added and is counted', () => {
+    const added = {
+      change: {
+        kind: 'added-field' as const,
+        docType: 'post',
+        path: 'subtitle',
+        after: { kind: 'string' as const, required: true },
+      },
+      published: 360,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    expect(evaluate(buildReport(input({ impact: [added] })), ['newly-required'])).toEqual([
+      'newly-required',
+    ]);
+    const none = { ...added, published: 0 };
+    expect(evaluate(buildReport(input({ impact: [none] })), ['newly-required'])).toEqual([]);
+  });
+
+  it('matches type-changed only when documents are counted', () => {
+    const retyped = {
+      change: {
+        kind: 'type-changed' as const,
+        docType: 'post',
+        path: 'title',
+        before: { kind: 'string' as const, required: false },
+        after: { kind: 'number' as const, required: false },
+        detail: 'string → number',
+      },
+      published: 3,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    expect(evaluate(buildReport(input({ impact: [retyped] })), ['type-changed'])).toEqual([
+      'type-changed',
+    ]);
+    const none = { ...retyped, published: 0 };
+    expect(evaluate(buildReport(input({ impact: [none] })), ['type-changed'])).toEqual([]);
+  });
+
+  it('matches type-changed for a narrowed type that still has documents', () => {
+    const narrowed = {
+      change: {
+        kind: 'type-changed' as const,
+        docType: 'post',
+        path: 'categories[]',
+        before: { kind: 'reference' as const, refTo: ['author', 'category'], required: false },
+        after: { kind: 'reference' as const, refTo: ['author'], required: false },
+        detail: 'ref(author|category) → ref(author)',
+        removedTargets: ['category'],
+      },
+      published: 360,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    expect(evaluate(buildReport(input({ impact: [narrowed] })), ['type-changed'])).toEqual([
+      'type-changed',
     ]);
   });
 

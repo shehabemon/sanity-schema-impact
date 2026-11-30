@@ -36,6 +36,12 @@ describe('annotations', () => {
     ]);
   });
 
+  it('explains a type change that fails the check', () => {
+    expect(annotations(report({ failures: ['type-changed'] }))).toEqual([
+      '::error title=Schema impact::type-changed: documents hold data the new field type no longer allows.',
+    ]);
+  });
+
   it('escapes the characters workflow commands treat as special', () => {
     const [line] = annotations(
       report({ failures: ['data-loss'], accepted: { label: '100%\nsure' } }),

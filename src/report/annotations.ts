@@ -4,6 +4,7 @@ import type { Report } from './model.js';
 const MEANING: Readonly<Record<string, string>> = {
   'data-loss': 'a removed field or type still has documents',
   'newly-required': 'documents lack a field that is now required',
+  'type-changed': 'documents hold data the new field type no longer allows',
   'options-changed': 'documents hold an option value the schema no longer lists',
   'validation-error': 'the change introduces validation errors',
   'validation-warning': 'the change introduces validation warnings',

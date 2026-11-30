@@ -17,6 +17,21 @@ const removedFeaturedImage: Change = {
 };
 
 describe('planScaffolds', () => {
+  it('does not scaffold a required field that was added', () => {
+    const added: Change = {
+      kind: 'added-field',
+      docType: 'post',
+      path: 'subtitle',
+      after: { kind: 'string', required: true },
+    };
+    const plan = planScaffolds([counted(added)]);
+
+    expect(plan.scaffolds).toEqual([]);
+    expect(plan.notScaffolded).toEqual([
+      { result: counted(added), reason: 'added-field needs a hand-written migration' },
+    ]);
+  });
+
   it('writes one scaffold for a removed field that still has data', () => {
     const plan = planScaffolds([counted(removedFeaturedImage)]);
 

@@ -169,6 +169,15 @@ function isWholeDocumentGroup(group: MarkerGroup): boolean {
   return group.pathPattern === '';
 }
 
+/**
+ * True for a change that makes a field required in a way existing documents can fail: a field that
+ * became required, or a required field that was added. Both are counted and both fold Required groups.
+ */
+export function addsRequirement(change: Change): boolean {
+  if (change.kind === 'newly-required') return true;
+  return change.kind === 'added-field' && change.after.required;
+}
+
 const FOLDS: Record<FoldKind, Fold> = {
   'unknown-field': {
     matchesGroup: isUnknownFieldGroup,
@@ -180,7 +189,7 @@ const FOLDS: Record<FoldKind, Fold> = {
   // A nested child such as `slug.current` also folds onto its parent's row.
   required: {
     matchesGroup: isRequiredGroup,
-    matchesChange: (change) => change.kind === 'newly-required',
+    matchesChange: addsRequirement,
     matchesChildPath: (groupPath, rowPath) => groupPath.startsWith(`${rowPath}.`),
     combine: Math.max,
   },
@@ -277,7 +286,8 @@ export function rowFolds(report: Report): ReadonlyMap<number, RowFolds> {
 
 /** Changes that can't touch existing documents, so they are never measured. */
 function touchesNoDocuments(change: Change): boolean {
-  if (change.kind === 'added-field' || change.kind === 'no-longer-required') return true;
+  if (change.kind === 'added-field') return !change.after.required;
+  if (change.kind === 'no-longer-required') return true;
   return change.kind === 'options-changed' && change.removed.length === 0;
 }
 

@@ -26,7 +26,7 @@ describe('parseCliArgs', () => {
         base: 'main',
         studio: './studio',
         format: 'table',
-        failOn: ['data-loss', 'newly-required', 'validation-error'],
+        failOn: ['data-loss', 'newly-required', 'type-changed', 'validation-error'],
         skipValidation: false,
       },
     });

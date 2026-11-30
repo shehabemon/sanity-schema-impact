@@ -79,7 +79,7 @@ Options:
   --head-name <name>    Name shown for the head in the report (default: the checked-out branch)
   --head-sha <sha>      Full commit SHA shown for the head (default: the checked-out commit)
   --format <format>     table, md or json (default: table)
-  --fail-on <rules>     Comma-separated rules that make the exit code 1 (default: data-loss,newly-required,validation-error)
+  --fail-on <rules>     Comma-separated rules that make the exit code 1 (default: data-loss,newly-required,type-changed,validation-error)
   --skip-validation     Skip the validation diff
   --project <id>        Sanity project ID (default: SANITY_STUDIO_PROJECT_ID)
   --dataset <names>     Dataset, or comma-separated datasets to check in one run (default: SANITY_STUDIO_DATASET)

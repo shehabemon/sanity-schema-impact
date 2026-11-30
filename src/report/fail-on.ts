@@ -1,9 +1,10 @@
 import type { Report } from './model.js';
-import { ruleGroups } from './model.js';
+import { addsRequirement, ruleGroups } from './model.js';
 
 export const RULES = [
   'data-loss',
   'newly-required',
+  'type-changed',
   'options-changed',
   'validation-error',
   'validation-warning',
@@ -17,6 +18,7 @@ export type FailRule = (typeof RULES)[number];
 export const DEFAULT_FAIL_ON: readonly FailRule[] = [
   'data-loss',
   'newly-required',
+  'type-changed',
   'validation-error',
 ];
 
@@ -57,7 +59,8 @@ export function evaluate(report: Report, rules: readonly FailRule[]): FailRule[]
 
   const matches: Record<FailRule, boolean> = {
     'data-loss': hasCountOf(['removed-field', 'removed-type']),
-    'newly-required': hasCountOf(['newly-required']),
+    'newly-required': counted.some((result) => addsRequirement(result.change)),
+    'type-changed': hasCountOf(['type-changed']),
     'options-changed': hasCountOf(['options-changed']),
     'validation-error': groups.some((group) => group.level === 'error'),
     'validation-warning': groups.some((group) => group.level !== 'info'),

@@ -343,6 +343,78 @@ describe('required folding', () => {
     expect(rowFolds(report).get(0)?.required).toBe(125);
   });
 
+  it('folds a Required group onto a required field that was added', () => {
+    const added: ImpactResult = {
+      change: {
+        kind: 'added-field',
+        docType: 'product',
+        path: 'body',
+        after: { kind: 'string', required: true },
+      },
+      published: 125,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    const report = buildReport(
+      input({
+        impact: [added],
+        validation: { introduced: [studioRequired], resolvedCount: 0 },
+      }),
+    );
+
+    expect(visibleGroups(report)).toEqual([]);
+    expect(rowFolds(report).get(0)?.required).toBe(125);
+  });
+
+  it('folds a Required group on a child path onto a required field that was added', () => {
+    const added: ImpactResult = {
+      change: {
+        kind: 'added-field',
+        docType: 'product',
+        path: 'body',
+        after: { kind: 'string', required: true },
+      },
+      published: 125,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    const child = { ...studioRequired, pathPattern: 'body.text' };
+    const report = buildReport(
+      input({
+        impact: [added],
+        validation: { introduced: [child], resolvedCount: 0 },
+      }),
+    );
+
+    expect(visibleGroups(report)).toEqual([]);
+    expect(rowFolds(report).get(0)?.required).toBe(125);
+  });
+
+  it('leaves a Required group visible when the added field is optional', () => {
+    const added: ImpactResult = {
+      change: {
+        kind: 'added-field',
+        docType: 'product',
+        path: 'body',
+        after: { kind: 'string', required: false },
+      },
+      published: 0,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    const report = buildReport(
+      input({
+        impact: [added],
+        validation: { introduced: [studioRequired], resolvedCount: 0 },
+      }),
+    );
+
+    expect(visibleGroups(report)).toHaveLength(1);
+  });
+
   it('keeps a Required group visible when no newly-required change has its path', () => {
     const report = buildReport(
       input({
@@ -627,6 +699,32 @@ describe('foldGroups', () => {
 });
 
 describe('hasNoImpact', () => {
+  it('keeps a required field that was added in view when it was not measured', () => {
+    const skipped: ImpactResult = {
+      change: {
+        kind: 'added-field',
+        docType: 'post',
+        path: 'subtitle',
+        after: { kind: 'string', required: true },
+      },
+      skipped: 'a required flag on an array member is not counted',
+    };
+    expect(hasNoImpact(skipped, NO_FOLDS)).toBe(false);
+  });
+
+  it('counts a required field that was added with no documents without it as quiet', () => {
+    const added = counted(
+      {
+        kind: 'added-field',
+        docType: 'post',
+        path: 'subtitle',
+        after: { kind: 'string', required: true },
+      },
+      0,
+    );
+    expect(hasNoImpact(added, NO_FOLDS)).toBe(true);
+  });
+
   const zero = counted(removedField('post', 'old'), 0);
 
   it('is true for a counted change with no documents and nothing folded onto it', () => {
