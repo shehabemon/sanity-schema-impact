@@ -30,7 +30,8 @@
     "sanity-schema-impact": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "npm-shrinkwrap.json"
   ],
   "publishConfig": {
     "access": "public"
