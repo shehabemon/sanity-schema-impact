@@ -148,6 +148,142 @@ describe('buildImpactQuery: options changed', () => {
   });
 });
 
+const narrowed = (
+  docType: string,
+  path: string,
+  narrowing: { removedMembers?: string[]; removedTargets?: string[] },
+  kind: FieldInfo['kind'] = 'array',
+): Change => ({
+  kind: 'type-changed',
+  docType,
+  path,
+  before: field({ kind }),
+  after: field({ kind }),
+  detail: 'narrowed',
+  ...narrowing,
+});
+
+describe('buildImpactQuery: narrowed members', () => {
+  it('counts documents with a removed member in an array of objects', () => {
+    expect(
+      buildImpactQuery(narrowed('author', 'social.links', { removedMembers: ['socialLink'] })),
+    ).toEqual({
+      filter: '_type == $type && (count(social.links[_type in $removed]) > 0)',
+      params: { type: 'author', removed: ['socialLink'] },
+    });
+  });
+
+  it('counts documents with a removed block type in portable text', () => {
+    expect(
+      buildImpactQuery(narrowed('post', 'body', { removedMembers: ['image'] }, 'portableText')),
+    ).toEqual({
+      filter: '_type == $type && (count(body[_type in $removed]) > 0)',
+      params: { type: 'post', removed: ['image'] },
+    });
+  });
+
+  it('keeps every removed member in the parameter list', () => {
+    expect(
+      buildImpactQuery(
+        narrowed('post', 'body', { removedMembers: ['callout', 'image'] }, 'portableText'),
+      )?.params,
+    ).toEqual({ type: 'post', removed: ['callout', 'image'] });
+  });
+
+  it('checks the type name of a non-literal union field itself', () => {
+    expect(
+      buildImpactQuery(narrowed('post', 'blocks', { removedMembers: ['embed'] }, 'union')),
+    ).toEqual({
+      filter: '_type == $type && (blocks._type in $removed)',
+      params: { type: 'post', removed: ['embed'] },
+    });
+  });
+
+  it('nests the check through an array member', () => {
+    expect(
+      buildImpactQuery(narrowed('post', 'sections[].blocks', { removedMembers: ['quote'] })),
+    ).toEqual({
+      filter: '_type == $type && (count(sections[count(blocks[_type in $removed]) > 0]) > 0)',
+      params: { type: 'post', removed: ['quote'] },
+    });
+  });
+
+  it('falls back to the data check when a removed member is a primitive', () => {
+    expect(buildImpactQuery(narrowed('product', 'tags', { removedMembers: ['string'] }))).toEqual({
+      filter: '_type == $type && (defined(tags))',
+      params: { type: 'product' },
+    });
+  });
+
+  it('falls back when a primitive is removed next to a named type', () => {
+    expect(
+      buildImpactQuery(narrowed('post', 'body', { removedMembers: ['image', 'number'] })),
+    ).toEqual({
+      filter: '_type == $type && (defined(body))',
+      params: { type: 'post' },
+    });
+  });
+});
+
+describe('buildImpactQuery: narrowed reference targets', () => {
+  it('counts documents whose reference points at a removed target', () => {
+    expect(
+      buildImpactQuery(narrowed('post', 'author', { removedTargets: ['author'] }, 'reference')),
+    ).toEqual({
+      filter: '_type == $type && (author->_type in $removed)',
+      params: { type: 'post', removed: ['author'] },
+    });
+  });
+
+  it('counts documents with an array member that points at a removed target', () => {
+    expect(
+      buildImpactQuery(
+        narrowed('post', 'categories[]', { removedTargets: ['category'] }, 'reference'),
+      )?.filter,
+    ).toBe('_type == $type && (count(categories[@->_type in $removed]) > 0)');
+  });
+
+  it('nests the reference check inside an array member', () => {
+    expect(
+      buildImpactQuery(
+        narrowed('post', 'sections[].hero', { removedTargets: ['asset'] }, 'reference'),
+      )?.filter,
+    ).toBe('_type == $type && (count(sections[hero->_type in $removed]) > 0)');
+  });
+});
+
+describe('buildImpactQuery: added required fields', () => {
+  const added = (path: string, required: boolean): Change => ({
+    kind: 'added-field',
+    docType: 'post',
+    path,
+    after: field({ required }),
+  });
+
+  it('counts documents that lack a new required top-level field', () => {
+    expect(buildImpactQuery(added('subtitle', true))).toEqual({
+      filter: '_type == $type && (!defined(subtitle))',
+      params: { type: 'post' },
+    });
+  });
+
+  it('counts documents with an existing parent that lack a new required field', () => {
+    expect(buildImpactQuery(added('seo.title', true))?.filter).toBe(
+      '_type == $type && (defined(seo) && !defined(seo.title))',
+    );
+  });
+
+  it('counts array members that lack a new required field', () => {
+    expect(buildImpactQuery(added('sections[].title', true))?.filter).toBe(
+      '_type == $type && (count(sections[!defined(title)]) > 0)',
+    );
+  });
+
+  it('refuses a required flag on an array member path', () => {
+    expect(() => buildImpactQuery(added('tags[]', true))).toThrow(/array member/);
+  });
+});
+
 describe('buildImpactQuery: changes with no existing content impact', () => {
   it('returns null for an added field', () => {
     expect(
