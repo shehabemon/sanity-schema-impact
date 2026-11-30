@@ -699,4 +699,3 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** `sanity schema extract` first shipped in 3.33.0. On an older Studio the run failed with Sanity's unknown-command error and exit 2, which doesn't say what to upgrade. A Studio v2 has no `sanity` package at all.
 - **Choice:** When the `sanity` binary is found, the `sanity/package.json` in the same `node_modules` is read. Below 3.33 the run stops with the version found and what to upgrade. `@sanity/core` without a `sanity` package means Studio v2, which is refused by name. Only the major and minor are compared, so a 3.33 prerelease passes.
 - **Trade-off:** A version that doesn't parse, or a `sanity` package that sits somewhere other than the binary, lets the run go ahead. The worst case is Sanity's own error, as before.
-
