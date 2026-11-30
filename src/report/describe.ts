@@ -1,5 +1,6 @@
-import type { Change } from '../diff/types.js';
+import type { Change, FieldInfo } from '../diff/types.js';
 import type { ImpactCounted, ImpactResult } from '../impact/run.js';
+import { isPrimitiveMember } from '../impact/query-builder.js';
 import type { RowFolds } from './model.js';
 
 export interface DocumentCounts {
@@ -29,6 +30,28 @@ function documentTotal(result: ImpactResult): number {
   return result.published + result.drafts + result.versions;
 }
 
+/** A field's type in words, for a sentence like "from ... to ...". */
+function kindPhrase(info: FieldInfo): string {
+  switch (info.kind) {
+    case 'reference': {
+      const targets = info.refTo ?? [];
+      return targets.length === 0 ? 'a reference' : `a reference to ${targets.join(' or ')}`;
+    }
+    case 'array': {
+      const members = info.of ?? [];
+      return members.length === 0 ? 'an array' : `an array of ${members.join(', ')}`;
+    }
+    case 'portableText':
+      return 'portable text';
+    case 'union':
+      return `one of ${(info.of ?? []).join(', ')}`;
+    case 'object':
+      return info.typeName === undefined ? 'object' : `object \`${info.typeName}\``;
+    default:
+      return info.kind;
+  }
+}
+
 /** What the change does, naming the field or type. Paths sit in code spans. */
 function subjectOf(change: Change): string {
   switch (change.kind) {
@@ -37,13 +60,13 @@ function subjectOf(change: Change): string {
     case 'removed-field':
       return `Removing \`${change.docType}.${change.path}\``;
     case 'added-field':
-      return `Adding \`${change.docType}.${change.path}\``;
+      return `Adding ${change.after.required ? 'required ' : ''}\`${change.docType}.${change.path}\``;
     case 'newly-required':
       return `Making \`${change.docType}.${change.path}\` required`;
     case 'no-longer-required':
       return `Making \`${change.docType}.${change.path}\` optional`;
     case 'type-changed':
-      return `Changing \`${change.docType}.${change.path}\` from ${change.before.kind} to ${change.after.kind}`;
+      return typeChangeSubject(change);
     case 'options-changed':
       return change.removed.length > 0
         ? `Removing \`${change.removed.join('`, `')}\` from the allowed values of \`${change.docType}.${change.path}\``
@@ -51,6 +74,24 @@ function subjectOf(change: Change): string {
     case 'possible-rename':
       return `Possibly renamed \`${change.docType}.${change.from}\` → \`${change.docType}.${change.to}\``;
   }
+}
+
+/**
+ * A narrowed type names what was removed. A change that only counts by data, such as a kind change
+ * or a removed primitive, says what the field was and is now.
+ */
+function typeChangeSubject(change: Extract<Change, { kind: 'type-changed' }>): string {
+  const where = `\`${change.docType}.${change.path}\``;
+  const members = change.removedMembers ?? [];
+  const targets = change.removedTargets ?? [];
+  if (members.length > 0 && !members.some(isPrimitiveMember)) {
+    const noun = change.before.kind === 'union' ? 'types' : 'items';
+    return `Removing \`${members.join('`, `')}\` from the allowed ${noun} of ${where}`;
+  }
+  if (targets.length > 0) {
+    return `Removing \`${targets.join('`, `')}\` from the reference targets of ${where}`;
+  }
+  return `Changing ${where} from ${kindPhrase(change.before)} to ${kindPhrase(change.after)}`;
 }
 
 /** The sentence for a counted change: subject, verb, then the counts. */
@@ -68,6 +109,8 @@ function countedSentence(result: ImpactCounted): string {
       return `${subject} orphans ${counts}`;
     case 'possible-rename':
       return `${subject}: ${counts} still use the old name`;
+    case 'added-field':
+      return `${subject}: ${counts} don't have it yet`;
     default:
       return `${subject} affects ${counts}`;
   }

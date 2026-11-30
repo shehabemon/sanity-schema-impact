@@ -154,6 +154,144 @@ describe('describeResult', () => {
     );
   });
 
+  it('names the kinds of a type change in plain words', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'author',
+      before: { kind: 'reference', refTo: ['author', 'category'], required: false },
+      after: { kind: 'string', required: false },
+      detail: 'ref(author|category) → string',
+    };
+    expect(describeResult(counted(change, 2), NO_FOLDS)).toBe(
+      'Changing `post.author` from a reference to author or category to string affects 2 published documents',
+    );
+  });
+
+  it('names object types, arrays, unions and portable text in a type change', () => {
+    const change = (before: FieldInfo, after: FieldInfo): Change => ({
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'field',
+      before,
+      after,
+      detail: 'changed',
+    });
+    expect(
+      describeResult(
+        counted(
+          change(
+            { kind: 'object', typeName: 'seo', required: false },
+            { kind: 'portableText', of: ['block'], required: false },
+          ),
+          1,
+        ),
+        NO_FOLDS,
+      ),
+    ).toBe('Changing `post.field` from object `seo` to portable text affects 1 published document');
+    expect(
+      describeResult(
+        counted(
+          change(
+            { kind: 'array', of: ['file', 'image'], required: false },
+            { kind: 'union', of: ['number', 'string'], required: false },
+          ),
+          1,
+        ),
+        NO_FOLDS,
+      ),
+    ).toBe(
+      'Changing `post.field` from an array of file, image to one of number, string affects 1 published document',
+    );
+  });
+
+  it('describes a removed member of a list by its name', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'body',
+      before: { kind: 'portableText', of: ['block', 'image'], required: false },
+      after: { kind: 'portableText', of: ['block'], required: false },
+      detail: 'portableText(block|image) → portableText(block)',
+      removedMembers: ['image'],
+    };
+    expect(describeResult(counted(change, 2), NO_FOLDS)).toBe(
+      'Removing `image` from the allowed items of `post.body` affects 2 published documents',
+    );
+  });
+
+  it('describes a removed member of a union as an allowed type', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'blocks',
+      before: { kind: 'union', of: ['embed', 'quote'], required: false },
+      after: { kind: 'union', of: ['quote'], required: false },
+      detail: 'union(embed|quote) → union(quote)',
+      removedMembers: ['embed'],
+    };
+    expect(describeResult(counted(change, 1), NO_FOLDS)).toBe(
+      'Removing `embed` from the allowed types of `post.blocks` affects 1 published document',
+    );
+  });
+
+  it('describes a removed reference target with the drafts in brackets', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'categories[]',
+      before: { kind: 'reference', refTo: ['author', 'category'], required: false },
+      after: { kind: 'reference', refTo: ['author'], required: false },
+      detail: 'ref(author|category) → ref(author)',
+      removedTargets: ['category'],
+    };
+    expect(describeResult(counted(change, 3, 1), NO_FOLDS)).toBe(
+      'Removing `category` from the reference targets of `post.categories[]` affects 3 published documents (1 draft)',
+    );
+  });
+
+  it('describes a removed primitive member as a change of the whole field', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'product',
+      path: 'tags',
+      before: { kind: 'array', of: ['number', 'string'], required: false },
+      after: { kind: 'array', of: ['number'], required: false },
+      detail: 'number|string[] → number[]',
+      removedMembers: ['string'],
+    };
+    expect(describeResult(counted(change, 4), NO_FOLDS)).toBe(
+      'Changing `product.tags` from an array of number, string to an array of number affects 4 published documents',
+    );
+  });
+
+  it('describes a required field added to a document type with the documents that lack it', () => {
+    const change: Change = {
+      kind: 'added-field',
+      docType: 'post',
+      path: 'subtitle',
+      after: { kind: 'string', required: true },
+    };
+    expect(describeResult(counted(change, 360, 9), NO_FOLDS)).toBe(
+      "Adding required `post.subtitle`: 360 published documents (9 drafts) don't have it yet",
+    );
+    expect(describeResult(counted(change, 0), NO_FOLDS)).toBe(
+      'Adding required `post.subtitle`: no existing documents affected',
+    );
+  });
+
+  it('says the Studio flags the same documents for a required field that was added', () => {
+    const change: Change = {
+      kind: 'added-field',
+      docType: 'post',
+      path: 'subtitle',
+      after: { kind: 'string', required: true },
+    };
+    expect(describeResult(counted(change, 360), folds({ required: 360 }))).toBe(
+      "Adding required `post.subtitle`: 360 published documents don't have it yet; Studio flags the same documents",
+    );
+  });
+
   it('describes a possible rename with both names', () => {
     const change: Change = {
       kind: 'possible-rename',
