@@ -21,6 +21,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 | `skip-validation` | `false`               | Skip the validation diff.                                                                                   |
 | `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.  |
 | `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused. |
+| `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.       |
 | `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                   |
 | `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                        |
 
@@ -42,6 +43,7 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
 - The step exits with the CLI's exit code, so `fail-on` decides whether the check fails. A comment that can't be posted is reported as a failed step, and it doesn't hide the check's result.
 - The comment is found by its first line, `<!-- sanity-schema-impact -->`, and updated in place. Only a comment from a bot or from the token's own user is reused, so a marked comment from anyone else is left alone. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
 - The report is also written to the job summary.
+- A Studio with several workspaces needs `workspace`. To check more than one, add a step for each, with the matching `SANITY_STUDIO_DATASET`. Each workspace gets its own comment, so the steps don't overwrite each other.
 - On a pull request the report names the pull request's branch and head commit. The checkout is the merge commit, so the report doesn't show that SHA.
 - A pull request that doesn't change the schema still gets a comment, saying "No schema changes found". To skip those runs, add a `paths` filter:
 
@@ -82,6 +84,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                        |
 | `--pass-env <names>`     | Comma-separated `SANITY_STUDIO_*` variables passed to the Studio's Sanity processes. Other names are refused. |
 | `--project`, `--dataset` | Override the Sanity project and dataset.                                                                      |
+| `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                    |
 | `--migrations`           | Write migration scaffolds to `<studio>/migrations`. See below.                                                |
 | `--migrations-dir <dir>` | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                        |
 
@@ -94,6 +97,12 @@ Exit codes: 0 when no rule matched, 1 when one did, 2 for a usage or runtime err
 The base is checked out as a detached git worktree at the base ref's commit, which has none of the head's untracked files. So the CLI links the head's `node_modules` folders and its `.env` files into the base for the run, and removes the links afterwards. A variable the Studio reads at load time that the CLI doesn't set has to be named with `--pass-env`.
 
 The head is the current checkout, including uncommitted Studio edits. The report shows the last commit's SHA, followed by "+ uncommitted changes". `NO_COLOR` turns off the table colours.
+
+### Studios with several workspaces
+
+`sanity schema extract` and `sanity documents validate` refuse to guess which workspace to use, so a Studio whose config defines more than one needs `--workspace`. The same workspace is used for the base and the head. The dataset still comes from `--dataset` or `SANITY_STUDIO_DATASET`, so set it to the dataset that workspace uses.
+
+If the head has the workspace and the base doesn't, which happens when the pull request adds it, the run stops with exit 2 and says so. There is no base schema to compare with yet. A single-workspace Studio ignores `--workspace`.
 
 ## Migration scaffolds
 

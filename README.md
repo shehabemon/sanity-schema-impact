@@ -49,7 +49,7 @@ jobs:
           studio: studio # the folder with sanity.config.ts
 ```
 
-Change three values: your project ID, your dataset, and the Studio folder (`.` if `sanity.config.ts` is at the repository root). The project ID isn't a secret, so it can sit in the file.
+Change three values: your project ID, your dataset, and the Studio folder (`.` if `sanity.config.ts` is at the repository root). The project ID isn't a secret, so it can sit in the file. If `sanity.config.ts` defines several workspaces, also add `workspace: <name>` under `with:`.
 
 **3. Open a pull request that changes the schema.** The comment appears when the job finishes.
 
