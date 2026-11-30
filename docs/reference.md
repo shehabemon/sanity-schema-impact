@@ -29,11 +29,11 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 
 ### Environment
 
-| Variable                   | Required | Meaning                                                     |
-| -------------------------- | -------- | ----------------------------------------------------------- |
-| `SANITY_AUTH_TOKEN`        | yes      | Viewer token, from a repository secret.                     |
-| `SANITY_STUDIO_PROJECT_ID` | yes      | Sanity project ID. Not a secret, so it can sit in the file. |
-| `SANITY_STUDIO_DATASET`    | yes      | Dataset to count and validate against.                      |
+| Variable                   | Required | Meaning                                                                        |
+| -------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `SANITY_AUTH_TOKEN`        | yes      | Viewer token, from a repository secret.                                        |
+| `SANITY_STUDIO_PROJECT_ID` | yes      | Sanity project ID. Not a secret, so it can sit in the file.                    |
+| `SANITY_STUDIO_DATASET`    | yes      | Dataset to count and validate against. A comma-separated list checks each one. |
 
 The Sanity values come from `env:`, not `with:`, so the token never appears in a workflow input. To keep the project and dataset out of the file, store them as repository variables and write `${{ vars.SANITY_PROJECT_ID }}`.
 
@@ -87,7 +87,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | `--fail-on <rules>`      | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.           |
 | `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                          |
 | `--pass-env <names>`     | Comma-separated `SANITY_STUDIO_*` variables passed to the Studio's Sanity processes. Other names are refused.   |
-| `--project`, `--dataset` | Override the Sanity project and dataset.                                                                        |
+| `--project`, `--dataset` | Override the Sanity project and dataset. `--dataset production,staging` checks several datasets in one run.     |
 | `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                      |
 | `--queries <dirs>`       | Comma-separated app folders whose GROQ queries are checked against the change. See [Query check](#query-check). |
 | `--migrations`           | Write migration scaffolds to `<studio>/migrations`. See below.                                                  |
@@ -102,6 +102,12 @@ Exit codes: 0 when no rule matched, 1 when one did, 2 for a usage or runtime err
 The base is checked out as a detached git worktree at the base ref's commit, which has none of the head's untracked files. So the CLI links the head's `node_modules` folders and its `.env` files into the base for the run, and removes the links afterwards. A variable the Studio reads at load time that the CLI doesn't set has to be named with `--pass-env`.
 
 The head is the current checkout, including uncommitted Studio edits. The report shows the last commit's SHA, followed by "+ uncommitted changes". `NO_COLOR` turns off the table colours.
+
+### Several datasets in one run
+
+With `--dataset production,staging`, or the same list in `SANITY_STUDIO_DATASET`, the schemas are extracted once, and each dataset is counted and validated on its own, one after another. The report gets a Structure and Validation section per dataset, the Queries section once, and a result that names each dataset that failed. The exit code is 1 when any dataset matches a rule. Migration scaffolds are written for every change that has documents in any of the datasets. In JSON, `datasets` lists every dataset with its own `changes`, `validation`, `summary` and `failures`, and the top-level fields repeat the first one.
+
+The Studio processes get the first dataset in `SANITY_STUDIO_DATASET`, so a Studio config that reads it sees one name, not the list.
 
 ### Studios with several workspaces
 
