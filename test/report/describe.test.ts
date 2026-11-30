@@ -129,6 +129,17 @@ describe('describeResult', () => {
     ).toBe('Deleting type `product` orphans 4 published documents (2 in releases)');
   });
 
+  it('notes when the Studio flags a deleted type', () => {
+    expect(
+      describeResult(
+        counted({ kind: 'removed-type', docType: 'category' }, 15),
+        folds({ 'unknown-type': 15 }),
+      ),
+    ).toBe(
+      'Deleting type `category` orphans 15 published documents; Studio also flags this type as unknown',
+    );
+  });
+
   it('describes a type change with both kinds', () => {
     const change: Change = {
       kind: 'type-changed',

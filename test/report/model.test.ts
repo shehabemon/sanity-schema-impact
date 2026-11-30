@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Change } from '../../src/diff/types.js';
 import type { ImpactResult } from '../../src/impact/run.js';
@@ -13,7 +14,8 @@ import {
   rowFolds,
   visibleGroups,
 } from '../../src/report/model.js';
-import type { MarkerGroup } from '../../src/validation/diff.js';
+import { groupMarkers, type MarkerGroup } from '../../src/validation/diff.js';
+import { parseValidationOutput } from '../../src/validation/markers.js';
 
 const base = { ref: 'main', sha: 'a'.repeat(40) };
 const head = { ref: 'change', sha: 'b'.repeat(40) };
@@ -471,6 +473,80 @@ describe('required folding', () => {
     );
 
     expect(rowFolds(report).get(0)?.required).toBe(125);
+  });
+});
+
+describe('unknown-type folding', () => {
+  // Real `documents validate` output from the fixture Studio with the category type deleted:
+  // two category documents, plus a post that still holds the removed `categories` field.
+  const groups = groupMarkers(
+    parseValidationOutput(
+      readFileSync(new URL('../fixtures/validation/removed-type.ndjson', import.meta.url), 'utf8'),
+    ),
+  );
+  const removedCategory = counted({ kind: 'removed-type', docType: 'category' }, 2);
+  const removedCategories = counted(removedField('post', 'categories'), 1);
+  const categoryGroups = (list: readonly MarkerGroup[]): MarkerGroup[] =>
+    list.filter((g) => g.documentType === 'category');
+
+  it('reads both whole-document markers the Studio writes for a deleted type', () => {
+    expect(categoryGroups(groups).map((g) => [g.level, g.code, g.pathPattern])).toEqual([
+      ['error', '', ''],
+      ['warning', 'document.unknown-type', ''],
+    ]);
+  });
+
+  it('folds them onto the deleted type row and counts each document once', () => {
+    const report = buildReport(
+      input({
+        impact: [removedCategory, removedCategories],
+        validation: { introduced: groups, resolvedCount: 0 },
+      }),
+    );
+
+    expect(categoryGroups(visibleGroups(report))).toEqual([]);
+    expect(rowFolds(report).get(0)?.['unknown-type']).toBe(2);
+    expect(report.summary.validationGroups).toBe(0);
+  });
+
+  it('leaves them out of the fail-on groups, because data-loss already covers the type', () => {
+    const report = buildReport(
+      input({
+        impact: [removedCategory, removedCategories],
+        validation: { introduced: groups, resolvedCount: 0 },
+      }),
+    );
+
+    expect(ruleGroups(report)).toEqual([]);
+  });
+
+  it('keeps whole-document groups for a type that was not deleted', () => {
+    const report = buildReport(
+      input({
+        impact: [removedCategories],
+        validation: { introduced: groups, resolvedCount: 0 },
+      }),
+    );
+
+    expect(categoryGroups(visibleGroups(report))).toHaveLength(2);
+    expect(categoryGroups(ruleGroups(report))).toHaveLength(2);
+  });
+
+  it('keeps a field-level group on a deleted type visible', () => {
+    const fieldGroup: MarkerGroup = { ...group, documentType: 'category', pathPattern: 'title' };
+    const report = buildReport(
+      input({
+        impact: [removedCategory],
+        validation: { introduced: [fieldGroup], resolvedCount: 0 },
+      }),
+    );
+
+    expect(visibleGroups(report)).toEqual([fieldGroup]);
+  });
+
+  it('treats a row with only unknown-type folds as having impact', () => {
+    const zero = counted({ kind: 'removed-type', docType: 'category' }, 0);
+    expect(hasNoImpact(zero, { ...NO_FOLDS, 'unknown-type': 2 })).toBe(false);
   });
 });
 
