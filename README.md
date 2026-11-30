@@ -39,6 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm # reuses downloaded packages between runs
       - run: npm ci # installs the Studio's dependencies
       - uses: shehabemon/sanity-schema-impact@v0
         env:
@@ -56,22 +60,37 @@ Change three values: your project ID, your dataset, and the Studio folder (`.` i
 <details>
 <summary>Using pnpm, yarn, or a Studio with its own <code>package.json</code>?</summary>
 
-The Studio's dependencies only need to be installed before the action runs. Replace the `npm ci` line with what your repository uses:
+The Studio's dependencies only need to be installed before the action runs. Replace the `setup-node` and `npm ci` steps with what your repository uses:
 
 ```yaml
-# pnpm
+# pnpm (action-setup has to come before setup-node for the cache)
 - uses: pnpm/action-setup@v6.1.1
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: pnpm
 - run: pnpm install --frozen-lockfile
 
 # yarn
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: yarn
 - run: yarn install --frozen-lockfile
 
 # a Studio in a subfolder with its own lockfile
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: npm
+    cache-dependency-path: studio/package-lock.json
 - run: npm ci
   working-directory: studio
 ```
 
 </details>
+
+To skip pull requests that don't touch the Studio, add a `paths` filter under `pull_request:`, as shown in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#behaviour). Most of the job's time is installing dependencies, so this saves the most.
 
 By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. To get the comment without a failing check, add `fail-on: none` under `with:`.
 

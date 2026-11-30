@@ -699,3 +699,9 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** `sanity schema extract` first shipped in 3.33.0. On an older Studio the run failed with Sanity's unknown-command error and exit 2, which doesn't say what to upgrade. A Studio v2 has no `sanity` package at all.
 - **Choice:** When the `sanity` binary is found, the `sanity/package.json` in the same `node_modules` is read. Below 3.33 the run stops with the version found and what to upgrade. `@sanity/core` without a `sanity` package means Studio v2, which is refused by name. Only the major and minor are compared, so a 3.33 prerelease passes.
 - **Trade-off:** A version that doesn't parse, or a `sanity` package that sits somewhere other than the binary, lets the run go ahead. The worst case is Sanity's own error, as before.
+
+## 117. Base and head run side by side
+
+- **Context:** A run did its four Sanity processes one after another: two extracts, then two validations. Locally that was about 28 seconds, nearly all of it Studio loading. The base and head runs don't depend on each other.
+- **Choice:** The two extracts run together, then the counts and both validations run together. `Promise.allSettled` waits for every process before an error is thrown, so cleanup never removes the base checkout under a running process, and the head's error still comes first. On the fixture the run dropped from 27.6 to 15.6 seconds, with the same JSON report, with and without validation markers. The README's workflow also caches the package manager's downloads, because installing the Studio's dependencies is most of the job's time.
+- **Trade-off:** Two Studio processes at once use twice the memory, and the gain depends on the runner having two cores. GitHub's standard runners do. I measured it locally, not on a runner.
