@@ -32,13 +32,19 @@ describe('queryFailureMessage', () => {
         'token-value',
       ),
     ).toBe(
-      'Unauthorized - Session not found Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
+      'Unauthorized - Session not found. Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
     );
   });
 
   it('adds the same hint on a 403', () => {
     expect(queryFailureMessage(refused(403, 'Forbidden'), 'abc123', 'token-value')).toBe(
-      'Forbidden Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
+      'Forbidden. Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
+    );
+  });
+
+  it('does not add a second full stop when the message already ends in one', () => {
+    expect(queryFailureMessage(refused(401, 'Forbidden.'), 'abc123', 'token-value')).toBe(
+      'Forbidden. Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
     );
   });
 
@@ -53,7 +59,7 @@ describe('queryFailureMessage', () => {
 
   it('redacts the token from the message before adding the hint', () => {
     expect(queryFailureMessage(refused(401, 'rejected token-value'), 'abc123', 'token-value')).toBe(
-      'rejected [redacted] Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
+      'rejected [redacted]. Check that SANITY_AUTH_TOKEN is a Viewer token for project abc123.',
     );
   });
 

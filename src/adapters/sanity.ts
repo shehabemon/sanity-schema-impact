@@ -27,7 +27,8 @@ export function queryFailureMessage(error: unknown, projectId: string, token: st
   const status =
     error instanceof Error ? (error as { statusCode?: unknown }).statusCode : undefined;
   if (status !== 401 && status !== 403) return message;
-  return `${message} Check that SANITY_AUTH_TOKEN is a Viewer token for project ${projectId}.`;
+  const sentence = /[.!?]$/.test(message) ? message : `${message}.`;
+  return `${sentence} Check that SANITY_AUTH_TOKEN is a Viewer token for project ${projectId}.`;
 }
 
 /**
