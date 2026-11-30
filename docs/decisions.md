@@ -729,3 +729,57 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** Agencies often keep production and staging datasets for the same schema. Two Action steps would extract the same schemas twice, and both would write the same comment, since the marker only carries the workspace.
 - **Choice:** `--dataset` (and `SANITY_STUDIO_DATASET`) takes a comma-separated list. The schemas are extracted once. Each dataset is then counted and validated with a reader of its own, one dataset after another, so no more than two Studio processes run at once. The report keeps its top-level fields for the first dataset and adds `datasets`, every dataset with its own counts, validation and rules, so a single-dataset report is unchanged. `failures` is the union, the comment names the dataset behind each failed rule, and scaffolds use the dataset where each change touches the most documents.
 - **Trade-off:** The run takes one validation pair longer per extra dataset. The Studio sees only the first dataset name. I could only test against one real dataset, because the fixture project has one, so the second is covered by the pipeline tests with a fake reader.
+
+## 122. The dataset's schema binding is readable with the Viewer token
+
+- **Context:** Entry 120 left out a comparison with the deployed schema, because the stored-schema list needs deploy grants. The schema binding of a dataset is a different endpoint. On the fixture, `GET /vX/schemas/dataset/{project}.{dataset}` with the Viewer token returns 404 "No default schema binding found", not 401, so the read is allowed. The fixture has no binding, and I didn't create one.
+- **Choice:** `--base deployed` (Action input `base: deployed`) reads the binding, then the descriptor it names, with the Viewer token. Sanity's CLI reads them the same way. Stored schemas from `sanity schema deploy` are still not read.
+- **Trade-off:** The path is tested against fixtures and the live 404 responses, not a bound dataset. It has no validation diff, and it needs a binding the team has set up.
+
+## 123. The stored schema is converted by the Studio's own Sanity, in a child process
+
+- **Context:** Turning a descriptor into an extract needs `createSchemaFromManifestTypes` and `extractSchema` from `@sanity/schema/_internal`, at the Studio's version. Loading them in the CLI would run the Studio's packages in the process that holds the token.
+- **Choice:** `deployed-convert.js` runs with the Studio as its folder, Node, and only PATH and HOME. It finds `sanity` through the Studio's own `node_modules` chain and refuses a global install, which tsx's lookup paths would otherwise find. The descriptor and the extract go through temp files. Exit code 3 means the Sanity is too old.
+- **Trade-off:** The Studio's dependencies have to be installed, which the extract already needs. Each deployed check starts one more Node process, which I haven't timed.
+
+## 124. `@sanity/schema-descriptor-utils` is a runtime dependency
+
+- **Context:** The API returns a descriptor in Sanity's own format. `convertToDefinition` in `@sanity/schema-descriptor-utils` turns it into the manifest format the Studio's compiler reads. Copying that conversion would mean following Sanity's format by hand.
+- **Choice:** Add `^1.4.0`. The package is 176 KB unpacked, and it brings `@sanity/descriptors` (126 KB) and `sha256-uint8array`. Those two were already in the lockfile through the fixture Studio, so the lockfile diff is three lines.
+- **Trade-off:** A format change in Sanity's package becomes a dependency bump here. The published package grows by about 300 KB unpacked, from npm's unpacked sizes.
+
+## 125. `deployed` is a keyword, so a git ref with that name stops the run
+
+- **Context:** `--base` takes a ref. A branch called `deployed` would make `--base deployed` mean two things.
+- **Choice:** The word always means the deployed schema. The run stops with exit 2 before reading anything, when `git rev-parse --verify deployed` resolves. That covers branches, tags and remote-tracking names, the same names `--base` would resolve.
+- **Trade-off:** A repository with a branch named `deployed` can't use the keyword. It has to rename the branch first.
+
+## 126. The deployed base skips the validation diff, and the report says so
+
+- **Context:** The validation diff runs `documents validate` in the base's Studio, from the base's code. A deployed schema has no code in the repository, and the converted extract can't stand in for the validators.
+- **Choice:** No worktree, and no validation run on either side. Every format shows "The validation diff needs a git base." The structural diff, the counts, the query check and the scaffolds run as usual.
+- **Trade-off:** Validation rule changes such as `min`, `max` and custom validators aren't compared with the deployed schema.
+
+## 127. `--base deployed` needs Sanity 4.5.0
+
+- **Context:** I checked the published `@sanity/schema` tarballs by export name. 4.5.0 is the first release whose `_internal` exports `createSchemaFromManifestTypes`, `extractSchema` and `DescriptorConverter`. 4.4.1 lacks `createSchemaFromManifestTypes`, and 3.75.0 has only `extractSchema`. That is a name check, not a run on each version.
+- **Choice:** The converter exits 3 with the installed version and the minimum, so the run stops with a clear message.
+- **Trade-off:** Studios on 3.x and early 4.x are refused. The name check doesn't show that conversion gives the same extract across 4.5 to 6.x. The only version I ran the conversion on is 6.25.0.
+
+## 128. The base loses the inline types of portable text blocks
+
+- **Context:** Sanity's manifest format has no `of` for block types, so an inline type such as `inlineMention` is missing from the converted base. The normalised structure still matches the extract (spike 11), and the Sanity CLI converts the same way.
+- **Choice:** Accept it and document it in the reference. I didn't patch the conversion, because that would change what Sanity's format means.
+- **Trade-off:** A query that filters on an inline block type may type differently against the deployed base.
+
+## 129. The report has no SHA for a deployed base
+
+- **Context:** A deployed schema has no commit. The binding's `schemaVersion` is a Lexicon descriptor ID, not a git SHA, so it doesn't fit in the SHA field.
+- **Choice:** The report's `sha` is optional. Text and Markdown show the base name alone, and JSON leaves the key out.
+- **Trade-off:** A report can't say which descriptor it compared with. Adding it later would be a new field, and would be a small change to the JSON format.
+
+## 130. One dataset per deployed check
+
+- **Context:** The binding belongs to one dataset, so each dataset can have a different schema. The pipeline loads one base per run.
+- **Choice:** `--base deployed` with a list of datasets exits 2 before reading anything. Run one check per dataset. The binding is per dataset, so `--workspace` chooses only the head's schema, and the check doesn't confirm that the binding belongs to that workspace.
+- **Trade-off:** A pull request that checks production and staging against their bindings needs one Action step per dataset.

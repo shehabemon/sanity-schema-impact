@@ -76,5 +76,5 @@ Releases are published by `.github/workflows/release.yml`, not from a laptop. np
 
 - `src/` the tool (diff, impact, validation, report, adapters, cli)
 - `test/` Vitest tests and schema fixtures
-- `fixtures/` seed script, data generator and fixture Studio (`fixtures/studio`)
+- `fixtures/` seed script, data generator, the schema descriptor generator (`fixtures/descriptor.ts`) and the fixture Studio (`fixtures/studio`)
 - `docs/decisions.md` design decisions and trade-offs

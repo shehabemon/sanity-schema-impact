@@ -14,18 +14,18 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 
 ### Inputs
 
-| Input             | Default               | Meaning                                                                                                         |
-| ----------------- | --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `studio`          | required              | Studio directory inside the repository.                                                                         |
-| `base`            | `''`                  | Branch to compare with. Empty means the pull request's base branch, or `main` outside pull requests.            |
-| `fail-on`         | `''`                  | Rules that fail the step, as in the CLI. Empty uses the CLI defaults. `none` makes the check report-only.       |
-| `skip-validation` | `false`               | Skip the validation diff.                                                                                       |
-| `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.      |
-| `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.     |
-| `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.           |
-| `queries`         | `''`                  | Comma-separated app folders whose GROQ queries are checked, as in `--queries`. See [Query check](#query-check). |
-| `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                       |
-| `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                            |
+| Input             | Default               | Meaning                                                                                                                                                                                                  |
+| ----------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `studio`          | required              | Studio directory inside the repository.                                                                                                                                                                  |
+| `base`            | `''`                  | Branch to compare with, or `deployed` for the schema bound to the dataset. Empty means the pull request's base branch, or `main` outside pull requests. See [The deployed schema](#the-deployed-schema). |
+| `fail-on`         | `''`                  | Rules that fail the step, as in the CLI. Empty uses the CLI defaults. `none` makes the check report-only.                                                                                                |
+| `skip-validation` | `false`               | Skip the validation diff.                                                                                                                                                                                |
+| `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.                                                                                               |
+| `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.                                                                                              |
+| `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.                                                                                                    |
+| `queries`         | `''`                  | Comma-separated app folders whose GROQ queries are checked, as in `--queries`. See [Query check](#query-check).                                                                                          |
+| `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                                                                                                                |
+| `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                                                                                                                     |
 
 ### Environment
 
@@ -79,7 +79,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | Option                   | Meaning                                                                                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `--studio <dir>`         | Studio directory inside the repo (required).                                                                    |
-| `--base <ref>`           | Ref to compare with (default `main`).                                                                           |
+| `--base <ref>`           | Ref to compare with, or `deployed` for the schema bound to the dataset (default `main`). See below.             |
 | `--base-name <name>`     | Name shown for the base in the report (default: the `--base` value).                                            |
 | `--head-name <name>`     | Name shown for the head in the report (default: the checked-out branch).                                        |
 | `--head-sha <sha>`       | Full commit SHA shown for the head in the report (default: the checked-out commit).                             |
@@ -108,6 +108,17 @@ The head is the current checkout, including uncommitted Studio edits. The report
 With `--dataset production,staging`, or the same list in `SANITY_STUDIO_DATASET`, the schemas are extracted once, and each dataset is counted and validated on its own, one after another. The report gets a Structure and Validation section per dataset, the Queries section once, and a result that names each dataset that failed. The exit code is 1 when any dataset matches a rule. Migration scaffolds are written for every change that has documents in any of the datasets. In JSON, `datasets` lists every dataset with its own `changes`, `validation`, `summary` and `failures`, and the top-level fields repeat the first one.
 
 The Studio processes get the first dataset in `SANITY_STUDIO_DATASET`, so a Studio config that reads it sees one name, not the list.
+
+### The deployed schema
+
+`--base deployed` (Action input `base: deployed`) compares the head with the schema bound to the dataset, not with a git ref. The check reads the dataset's schema binding, then the descriptor it names, with the Viewer token. The descriptor is converted by the Studio's own Sanity in a child process that gets no token. The base is called "deployed schema" in the report, unless `--base-name` says otherwise.
+
+- The binding belongs to a dataset, not a workspace. `--workspace` still chooses the head's schema, but the check doesn't confirm that the dataset's binding is that workspace's schema. Point the check at a dataset bound to that workspace.
+- One dataset per run, because each dataset can have its own binding. `--dataset production,staging` is refused, so run one check per dataset.
+- There is no validation diff, because a deployed schema has no code to validate documents with. The report says so. Changes to validation rules aren't compared.
+- A git ref named `deployed` makes the keyword ambiguous, so the run stops until the ref is renamed or deleted.
+- The Studio needs Sanity 4.5.0 or newer, and its dependencies installed, as with the other checks.
+- A dataset with no binding stops the run with exit 2 and says so. The check doesn't read a schema that only has a stored deployment and no binding, because the stored-schema endpoints need deploy grants that a Viewer token doesn't have.
 
 ### Studios with several workspaces
 
@@ -204,3 +215,4 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - Counts use GROQ `defined()`, which treats an empty string or an empty array as set. The Studio may treat them as missing, so the two counts can differ. The report shows that difference when it matters.
 - The query check's types come from groq-js `typeEvaluate`, which Sanity marks as beta. It only sees queries in the folders you name, and it reads the head's code, not the base's. A tsconfig's `extends` isn't followed for path aliases.
 - The validation diff runs the Studio twice, once for the base and once for the head, and each run takes about 8 seconds.
+- `--base deployed` converts the stored schema with Sanity's manifest format, which drops the inline types of portable text blocks. Only the structural diff and the counts are unaffected, as the normalised structure matches. A query on an inline block type may type differently against the deployed base.
