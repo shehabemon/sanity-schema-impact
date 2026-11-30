@@ -30,6 +30,11 @@ name: Schema impact
 on:
   pull_request:
 
+# A newer push cancels the older run, so two runs never race on the comment.
+concurrency:
+  group: schema-impact-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   pull-requests: write
@@ -105,7 +110,7 @@ To skip pull requests that don't touch the Studio, add a `paths` filter under `p
 
 ## Block the merge, or only warn
 
-By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. Whether a failing check blocks the merge is up to your branch protection: it only blocks if you make it a required status check.
+By default the check fails when a change leaves data behind, makes a field required for documents that lack it, changes a field's type where documents still use the old type, or introduces validation errors. Whether a failing check blocks the merge is up to your branch protection: it only blocks if you make it a required status check.
 
 Choose what fails with `fail-on`. Every rule that matches but isn't listed still shows in the comment, as a warning:
 
@@ -167,6 +172,7 @@ Custom validators in your Studio run during the check, with the token in their e
 - Sanity Studio 3.33 or newer (tested on 3.79 and 6.25), standalone, in a monorepo, or embedded in a Next.js app
 - Node 22.12 or newer, with npm, pnpm, yarn or bun
 - GitHub Actions for the pull request comment. The CLI runs in any CI, and prints Markdown or JSON.
+- Large datasets: each run validates the whole dataset. See [what a run costs](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#what-a-run-costs).
 
 The [supported setups](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#supported-setups) list what works and what doesn't.
 

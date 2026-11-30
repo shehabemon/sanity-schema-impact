@@ -7,6 +7,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 - [Query check](#query-check)
 - [Migration scaffolds](#migration-scaffolds)
 - [Token setup](#token-setup)
+- [What a run costs](#what-a-run-costs)
 - [Security](#security)
 - [Supported setups](#supported-setups)
 - [Limitations](#limitations)
@@ -47,6 +48,14 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
 - The step exits with the CLI's exit code, so `fail-on` decides whether the check fails. A comment that can't be posted is reported as a failed step, and it doesn't hide the check's result.
 - The comment is found by its first line, `<!-- sanity-schema-impact -->`, or the workspace or deployed-schema form of it (see below), and updated in place. Only a comment from a bot or from the token's own user is reused, so a marked comment from anyone else is left alone. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
 - The report is also written to the job summary.
+- Two runs of the same workflow can race on the comment, so set `concurrency` to cancel the older one. The README example does this:
+
+  ```yaml
+  concurrency:
+    group: schema-impact-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+  ```
+
 - A check against the deployed schema gets its own comment: its first line carries `base=deployed`, so it never overwrites the git-base comment for the same workspace.
 - A Studio with several workspaces needs `workspace`. To check more than one, add a step for each, with the matching `SANITY_STUDIO_DATASET`. Each workspace gets its own comment, so the steps don't overwrite each other.
 - On a pull request the report names the pull request's branch and head commit. The checkout is the merge commit, so the report doesn't show that SHA.
@@ -87,7 +96,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | `--head-name <name>`      | Name shown for the head in the report (default: the checked-out branch).                                                      |
 | `--head-sha <sha>`        | Full commit SHA shown for the head in the report (default: the checked-out commit).                                           |
 | `--format <format>`       | `table` (default), `md` for a PR comment, or `json`.                                                                          |
-| `--fail-on <rules>`       | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.                         |
+| `--fail-on <rules>`       | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,type-changed,validation-error`.            |
 | `--skip-validation`       | Skip the validation diff. Only the structural diff and the counts run.                                                        |
 | `--pass-env <names>`      | Comma-separated public variables passed to the Studio's Sanity processes. See below.                                          |
 | `--project`, `--dataset`  | Override the Sanity project and dataset. `--dataset production,staging` checks several datasets in one run.                   |
@@ -97,7 +106,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | `--migrations`            | Write migration scaffolds to `<studio>/migrations`. See below.                                                                |
 | `--migrations-dir <dir>`  | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                                        |
 
-Rules: `data-loss` (a removed field or type still has documents), `newly-required`, `options-changed`, `validation-error` (an introduced error), `validation-warning` (an introduced warning or error), `query-change` (a checked query reads something the change removes or changes), `any`, `none`.
+Rules: `data-loss` (a removed field or type still has documents), `newly-required` (a field became required, or a required field was added, and documents lack it), `type-changed` (documents hold data the new field type no longer allows: a changed type, or a removed member or reference target that documents still use), `options-changed`, `validation-error` (an introduced error), `validation-warning` (an introduced warning or error), `query-change` (a checked query reads something the change removes or changes), `any`, `none`.
 
 Rules that match but aren't in `--fail-on` are listed as warnings, under the failed rules: "Warnings, not failing the check" in the comment, and `warnings` in JSON. `validation-warning` is only listed as a warning for warning-level problems, because errors are already listed as `validation-error`. On GitHub Actions (`GITHUB_ACTIONS=true`) each matched rule is also written as an annotation on the run: an error for a failed rule, a warning for the rest.
 
@@ -209,7 +218,7 @@ With `--migrations`, the CLI writes one migration for each change that still has
 - Possible rename: copies the value to the new field, then unsets the old one. A document that already has a value in the new field is left alone, so nothing is dropped.
 - Removed type: a migration with the delete commented out. It changes nothing until you uncomment the line.
 
-Changes with no documents get no file. Type changes, option changes, newly required fields, and renames inside arrays or across objects are listed on stderr as not scaffolded, because those need a decision from you.
+Changes with no documents get no file. Type changes, option changes, newly required fields, added required fields, and renames inside arrays or across objects are listed on stderr as not scaffolded, because those need a decision from you.
 
 The tool never runs a migration, and it never writes to the dataset. A folder that already exists is skipped and reported, so your edits survive a second run. Drafts and release versions are covered, the same as in the impact counts. Check each file, then dry-run it. A dry run is the default:
 
@@ -239,32 +248,45 @@ Add `-p <projectId>` if the Studio's Sanity config doesn't name the project.
 
 Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then Secrets and variables, then Actions).
 
+## What a run costs
+
+Each run extracts the schema twice, once for the base and once for the head. It also runs `sanity documents validate` twice, once for each Studio. That command downloads a full export of the dataset every time (checked in `@sanity/cli` 8.35, in `validateDocuments.worker.js`, `downloadFromExport`). So the time and the API bandwidth of a run grow with the dataset, not with the size of the change.
+
+For a large dataset, do one of these:
+
+- Add a `paths` filter to the workflow so it only runs when the Studio changes (see [Behaviour](#behaviour)). This limits how often the run happens. It doesn't make one run cheaper.
+- Set `skip-validation: true`. The structural diff and the counts still run. So do the `type-changed` and `newly-required` rules, because they come from the schema and the counts. Only the validation messages are lost.
+
 ## Security
 
 - The validation diff runs `sanity documents validate` from the Studio's own `node_modules`. Custom validators in the Studio run inside that process, with the token in its environment. Use a dedicated Viewer token for this tool. A Viewer token can't write to the dataset, even if a validator tries.
 - Pull requests from forks don't receive secrets. The action then prints a warning, the check is skipped, and the job passes.
 - Never use `pull_request_target`. That event runs the workflow with the secrets while it checks out code from the pull request, and the Studio runs that code during the check. Use `pull_request`, where forks get no secrets.
 - The tool is read-only. It never writes to a dataset, and migration scaffolds are files that you review and run yourself.
+- The comment and the job summary show type and field names, document counts and validation messages. They never show document contents or document IDs. `--format json` is different: it includes sample document IDs.
+- A custom validator whose message includes a field value puts that value in the comment. On a public repository the comment is public, so keep such messages free of values.
 - The token is read from `SANITY_AUTH_TOKEN` and is never printed in a report or a log.
 - npm releases are published from CI with [provenance](https://docs.npmjs.com/generating-provenance-statements), so you can check that a version was built from this repository: `npm audit signatures`.
 - Each npm version includes an `npm-shrinkwrap.json`, so every install of that version gets the same runtime dependencies.
 
 ## Supported setups
 
-| Setup                                                         | Works  | Notes                                                                                                                           |
-| ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Standalone Studio in its own folder or at the repository root | yes    | `studio: studio`, or `studio: .`                                                                                                |
-| Monorepo (Turborepo, Nx, npm, pnpm or yarn workspaces)        | yes    | The `sanity` binary is found in the Studio folder or any parent up to the repository root.                                      |
-| Studio embedded in a Next.js app                              | yes    | Point `studio` at the folder with `sanity.config.ts`. Pass `NEXT_PUBLIC_*` variables, see [above](#variables-the-studio-reads). |
-| Several workspaces in one Studio                              | yes    | One step per workspace, with `workspace`.                                                                                       |
-| Several datasets                                              | yes    | A comma-separated `SANITY_STUDIO_DATASET`.                                                                                      |
-| npm, pnpm, yarn 1, yarn with `nodeLinker: node-modules`, bun  | yes    | Install the dependencies before the action runs.                                                                                |
-| Yarn Plug'n'Play                                              | no     | There's no `node_modules/.bin/sanity` to run.                                                                                   |
-| Sanity Studio before 3.33, or Studio v2                       | no     | Stops with a message that names the version.                                                                                    |
-| GitHub Actions                                                | yes    | The comment, the job summary and annotations.                                                                                   |
-| GitLab, Bitbucket, CircleCI and other CI                      | CLI    | Run the CLI and post `--format md` yourself. Only the comment step is GitHub-specific.                                          |
-| GitHub merge queue (`merge_group`)                            | partly | Outside pull requests the base is `main`, so set `base` if your default branch differs. No comment is posted there.             |
-| Pull requests from forks                                      | skip   | Forks get no secrets, so the check skips with a warning and passes.                                                             |
+| Setup                                                         | Works    | Notes                                                                                                                           |
+| ------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Standalone Studio in its own folder or at the repository root | yes      | `studio: studio`, or `studio: .`                                                                                                |
+| Monorepo (Turborepo, Nx, npm, pnpm or yarn workspaces)        | yes      | The `sanity` binary is found in the Studio folder or any parent up to the repository root.                                      |
+| Studio embedded in a Next.js app                              | yes      | Point `studio` at the folder with `sanity.config.ts`. Pass `NEXT_PUBLIC_*` variables, see [above](#variables-the-studio-reads). |
+| Several workspaces in one Studio                              | yes      | One step per workspace, with `workspace`.                                                                                       |
+| Several datasets                                              | yes      | A comma-separated `SANITY_STUDIO_DATASET`.                                                                                      |
+| npm, pnpm, yarn 1, yarn with `nodeLinker: node-modules`, bun  | yes      | Install the dependencies before the action runs.                                                                                |
+| Yarn Plug'n'Play                                              | no       | There's no `node_modules/.bin/sanity` to run.                                                                                   |
+| Sanity Studio before 3.33, or Studio v2                       | no       | Stops with a message that names the version.                                                                                    |
+| GitHub Actions                                                | yes      | The comment, the job summary and annotations.                                                                                   |
+| Linux and macOS runners                                       | yes      |                                                                                                                                 |
+| Windows runners                                               | untested |                                                                                                                                 |
+| GitLab, Bitbucket, CircleCI and other CI                      | CLI      | Run the CLI and post `--format md` yourself. Only the comment step is GitHub-specific.                                          |
+| GitHub merge queue (`merge_group`)                            | partly   | Outside pull requests the base is `main`, so set `base` if your default branch differs. No comment is posted there.             |
+| Pull requests from forks                                      | skip     | Forks get no secrets, so the check skips with a warning and passes.                                                             |
 
 ## Limitations
 
@@ -272,6 +294,7 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - The extracted schema carries no validation rules except `required`. `min`, `max`, `regex`, custom validators, `deprecated` and `hidden` are absent, so rule changes are caught only by the validation diff.
 - `datetime`, `date`, `text` and `url` all extract as `string`, so a change between them isn't reported as a type change.
 - Rename detection is a heuristic. A removed and an added field with the same shape and a shared name word are reported as a possible rename.
+- Adding a second object type to an array of objects is reported as a type change of the array's members (`field[]`), and it counts every document with a non-empty array. Nothing was removed, so the count overstates the effect. The `type-changed` rule fails on it by default. Until this is fixed, leave `type-changed` out of `fail-on` if that false failure matters to you.
 - Counts use GROQ `defined()`, which treats an empty string or an empty array as set. The Studio may treat them as missing, so the two counts can differ. The report shows that difference when it matters.
 - The query check's types come from groq-js `typeEvaluate`, which Sanity marks as beta. It only sees queries in the folders you name, and it reads the head's code, not the base's. A tsconfig's `extends` isn't followed for path aliases.
 - The validation diff runs the Studio twice, once for the base and once for the head, and each run takes about 8 seconds.

@@ -819,3 +819,57 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** The README told users to write `studio: .` when `sanity.config.ts` sits at the repository root, but the pipeline refused an empty path relative to the root with "The Studio directory must be inside the repository". The check was written for paths outside the repository and caught the root by accident.
 - **Choice:** Only paths that leave the repository are refused. The base Studio is then the worktree's root, and the `node_modules` and `.env` links work the same way. A test runs the pipeline on a root Studio, and a live run against the fixture dataset gave the expected counts.
 - **Trade-off:** None found. The base worktree lives in a temporary folder outside the repository, so a root Studio can't pick it up as part of its own tree.
+
+## 137. A union of references is one reference
+
+- **Context:** A field that points at two types extracts as a union of two inline reference types. Normalised, it became `union` with `of: ['reference', 'reference']` and no targets. An array of such references read the same way, so the change to a target couldn't be seen.
+- **Choice:** A union whose members are all references becomes one `reference` with the sorted, de-duplicated targets. The same applies to an array member. Member lists in `of` are de-duplicated in general, so two members of one kind show once.
+- **Trade-off:** A field that accepts two types reads as one reference with two targets, and the report names the targets. Nothing used the number of members, so dropping the duplicates loses no information.
+
+## 138. Widening is not a change, and narrowing names what was removed
+
+- **Context:** Any difference in a field's type signature was a `type-changed`, counted with every document that had data in the field. Adding a block to a portable text field read "from portableText to portableText affects 360 published documents", and removing a member overcounted the same way.
+- **Choice:** For the same kind and type name, a field that keeps every member and reference target it had is not a change. If something was removed, the change is a `type-changed` with `removedMembers` and/or `removedTargets`, and the query counts only the documents that use what was removed. A different kind or type name is still a `type-changed` counted with the data check.
+- **Trade-off:** This is a known gap. When an array of objects gains a second object type, the array itself widens, but its members (`field[]`) change from one object to a union. That is a different kind, so it is counted with every document that has a non-empty array. A live run against the fixture (adding a `pressLink` member to `author.social.links`) reported 20 published documents and failed the default `type-changed` rule. The rule doesn't cover member paths, so treating a union that contains the old member as widening needs a decision first. The Limitations section in the reference says so.
+
+## 139. A removed primitive member falls back to the data check
+
+- **Context:** Members such as `string` or `number` in an array have no `_type`, so the `_type in $removed` filter can't find them.
+- **Choice:** When a removed member is a primitive kind (string, number, boolean, unknown, array, union, or an object without a type name), the query counts the documents that have data at the path. Named members and reference targets are counted exactly.
+- **Trade-off:** The count is an overcount for that field. The sentence names the field's kinds before and after rather than "removing" a member, so it doesn't claim a precise count.
+
+## 140. Type changes name the types in plain words
+
+- **Context:** "from string to portableText" and "from reference to reference" didn't say which types were involved.
+- **Choice:** A reference names its targets (`a reference to category or author`). Arrays and unions list their members, an object shows its type name, and portable text reads "portable text". A narrowed field reads "Removing `image` from the allowed items of `post.body`", "allowed types" for a union, or "reference targets" for a reference.
+- **Trade-off:** The sentences are longer. Member names are type names, not labels, so they are not always friendly.
+
+## 141. A required field that is added is counted
+
+- **Context:** Added fields were never measured, so a required field that most documents lacked showed "not measured" and added no failure. With `--skip-validation` nothing flagged it at all.
+- **Choice:** An added field with `required` uses the same missing check as a newly required field, with the same path rules and the same error for a required flag on an array member. An optional added field is still not measured. The `newly-required` rule and the Required fold match it too. A required field inside a new object is folded into the object, so only the object's own flag decides.
+- **Trade-off:** A renamed field that is also required is still paired as a possible rename, so its required flag isn't counted. The rename count covers the documents that still hold the old field, not the ones missing the new field. Migration scaffolds list a counted required addition as not scaffolded, the same as a newly required field.
+
+## 142. A type change that removes data fails the check by default
+
+- **Context:** A counted type change means documents hold a value the new type doesn't allow, or point at a target that was removed. The defaults didn't fail on it, so a change like that could merge without a warning.
+- **Choice:** `type-changed` is a rule, and it is in the default `fail-on` (`data-loss,newly-required,type-changed,validation-error`). It matches only when the counted documents are above zero, using the narrowed count where there is one.
+- **Trade-off:** This changes the defaults in 0.4.0. A pipeline that relied on the old defaults can start failing on a type change with documents. `fail-on` opts out. The member-path gap in decision 138 also fails under this rule, which is the main reason to read that entry before upgrading.
+
+## 143. A 401 or 403 says which token and project to check
+
+- **Context:** "Unauthorized - Session not found" doesn't say whether the token or the project is wrong.
+- **Choice:** The `@sanity/client` error carries `statusCode`, so a 401 or 403 gets a hint with the project ID the reader was created with. The token is redacted before the hint is added, and no other failure gets it.
+- **Trade-off:** A 403 caused by something other than the token gets the same hint. The hint is still a correct first check.
+
+## 144. A report with nothing to show says so, and the comment command doesn't create it
+
+- **Context:** A pull request with no schema change still got a new comment on every push, saying "No schema changes found" and "No rules failed."
+- **Choice:** A report with no change in any dataset, no visible validation group, no fixed problem and no affected query puts `<!-- sanity-schema-impact: nothing to report -->` on its second line. The first line stays the marker (decision 131). The `comment` command updates an existing marked comment with that body, so an old comment is replaced by the short one, but it doesn't create a comment for it. The command prints "Nothing to report, so no comment was created."
+- **Trade-off:** A fixed problem keeps the comment even when no schema changed. A validation-only fix is still worth showing, so the condition is wider than the change list alone.
+
+## 145. The migration hint appears only when a migration can clean up
+
+- **Context:** The comment should point at `--migrations` when a removal leaves data behind, but not for changes a migration can't fix.
+- **Choice:** The note goes after the result when a counted removed field, possible rename or removed type has documents. Newly required fields and type changes don't get it.
+- **Trade-off:** The note is a sentence in the comment, so it is repeated on every run with such a change until the data is cleaned up.
