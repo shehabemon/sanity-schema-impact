@@ -77,6 +77,58 @@ describe('fixture schema pairs', () => {
     ]);
   });
 
+  it('reports nothing when a field only gains members or reference targets', () => {
+    expect(diffFixture('widened')).toEqual([]);
+  });
+
+  it('reports the removed members of a portable text field and an array of objects', () => {
+    expect(diffFixture('narrowed-members')).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'author',
+        path: 'social.links',
+        before: { kind: 'array', of: ['socialLink'], required: false },
+        after: { kind: 'array', of: ['pressLink'], required: false },
+        removedMembers: ['socialLink'],
+        detail: 'socialLink[] → pressLink[]',
+      },
+      {
+        kind: 'type-changed',
+        docType: 'post',
+        path: 'body',
+        before: { kind: 'portableText', of: ['block', 'image'], required: false },
+        after: { kind: 'portableText', of: ['block'], required: false },
+        removedMembers: ['image'],
+        detail: 'portableText(block|image) → portableText(block)',
+      },
+    ]);
+  });
+
+  it('reports the removed reference target of an array member', () => {
+    expect(diffFixture('narrowed-target')).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'post',
+        path: 'categories[]',
+        before: { kind: 'reference', refTo: ['author', 'category'], required: false },
+        after: { kind: 'reference', refTo: ['category'], required: false },
+        removedTargets: ['author'],
+        detail: 'ref(author|category) → ref(category)',
+      },
+    ]);
+  });
+
+  it('reports a required field added to an existing document type', () => {
+    expect(diffFixture('added-required')).toEqual([
+      {
+        kind: 'added-field',
+        docType: 'post',
+        path: 'subtitle',
+        after: { kind: 'string', required: true },
+      },
+    ]);
+  });
+
   it('normalises the post fields of the real extract', () => {
     const post = normalise(loadExtract('removed-type', 'before')).get('post');
 

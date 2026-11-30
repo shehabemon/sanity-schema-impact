@@ -95,6 +95,10 @@ export type Change =
       readonly before: FieldInfo;
       readonly after: FieldInfo;
       readonly detail: string;
+      /** Members the field lost. Set only when the change narrows an array, union or portable text. */
+      readonly removedMembers?: readonly string[];
+      /** Reference targets the field lost. Set only when the change narrows a reference. */
+      readonly removedTargets?: readonly string[];
     }
   | {
       readonly kind: 'newly-required' | 'no-longer-required';

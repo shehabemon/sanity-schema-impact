@@ -11,6 +11,15 @@ interface Pair {
   readonly after: FieldInfo;
 }
 
+/**
+ * How a field's type changed. Both lists are empty when the kind or type name changed, and a
+ * type change with nothing removed still counts. Widening is not a change, so it has no shift.
+ */
+interface TypeShift {
+  readonly removedMembers: readonly string[];
+  readonly removedTargets: readonly string[];
+}
+
 export function diffSchemas(base: NormalisedSchema, head: NormalisedSchema): Change[] {
   const changes: Change[] = [];
 
@@ -46,18 +55,20 @@ function diffDocument(
     if (!base.has(path)) added.push({ path, info });
   }
 
-  const typeChanged = new Set(
-    common
-      .filter((pair) => typeSignature(pair.before) !== typeSignature(pair.after))
-      .map((pair) => pair.path),
-  );
+  const shifts = new Map<string, TypeShift>();
+  for (const pair of common) {
+    const shift = typeShift(pair.before, pair.after);
+    if (shift !== undefined) shifts.set(pair.path, shift);
+  }
+  const typeChanged = new Set(shifts.keys());
 
   const changes: Change[] = [];
 
   for (const { path, before, after } of common) {
     if (hasAncestorIn(path, typeChanged)) continue;
 
-    if (typeChanged.has(path)) {
+    const shift = shifts.get(path);
+    if (shift !== undefined) {
       changes.push({
         kind: 'type-changed',
         docType,
@@ -65,6 +76,8 @@ function diffDocument(
         before,
         after,
         detail: `${describe(before)} → ${describe(after)}`,
+        ...(shift.removedMembers.length === 0 ? {} : { removedMembers: shift.removedMembers }),
+        ...(shift.removedTargets.length === 0 ? {} : { removedTargets: shift.removedTargets }),
       });
     } else if (JSON.stringify(valuesOf(before)) !== JSON.stringify(valuesOf(after))) {
       changes.push({
@@ -112,6 +125,26 @@ function diffDocument(
   }
 
   return changes;
+}
+
+/**
+ * Returns undefined when the field only widened: the same kind and type name, and every member and
+ * reference target it had is still there. Anything else is a type change, and a narrowing names
+ * what was removed.
+ */
+function typeShift(before: FieldInfo, after: FieldInfo): TypeShift | undefined {
+  if (typeSignature(before) === typeSignature(after)) return undefined;
+  if (before.kind !== after.kind || (before.typeName ?? null) !== (after.typeName ?? null)) {
+    return { removedMembers: [], removedTargets: [] };
+  }
+  const removedMembers = missingFrom(before.of, after.of);
+  const removedTargets = missingFrom(before.refTo, after.refTo);
+  if (removedMembers.length === 0 && removedTargets.length === 0) return undefined;
+  return { removedMembers, removedTargets };
+}
+
+function missingFrom(before: readonly string[] = [], after: readonly string[] = []): string[] {
+  return before.filter((name) => !after.includes(name));
 }
 
 /** Keeps only the highest path of each removed or added subtree, and drops anything under a type change. */

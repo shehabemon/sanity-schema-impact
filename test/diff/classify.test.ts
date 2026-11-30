@@ -150,6 +150,7 @@ describe('diffSchemas', () => {
         path: 'writer',
         before: { kind: 'reference', refTo: ['author'], required: false },
         after: { kind: 'reference', refTo: ['category'], required: false },
+        removedTargets: ['author'],
         detail: 'ref(author) → ref(category)',
       },
     ]);
@@ -166,6 +167,7 @@ describe('diffSchemas', () => {
         path: 'tags',
         before: { kind: 'array', of: ['string'], required: false },
         after: { kind: 'array', of: ['number'], required: false },
+        removedMembers: ['string'],
         detail: 'string[] → number[]',
       },
     ]);
@@ -192,7 +194,41 @@ describe('diffSchemas', () => {
         path: 'categories[]',
         before: { kind: 'reference', refTo: ['category'], required: false },
         after: { kind: 'reference', refTo: ['author'], required: false },
+        removedTargets: ['category'],
         detail: 'ref(category) → ref(author)',
+      },
+    ]);
+  });
+
+  it('reports a required field inside a new object only as the object', () => {
+    const base = [documentEntry('post', { title: attr(str()) })];
+    const optional = [
+      documentEntry('post', {
+        title: attr(str()),
+        seo: attr(object({ title: attr(str(), true) })),
+      }),
+    ];
+    const required = [
+      documentEntry('post', {
+        title: attr(str()),
+        seo: attr(object({ title: attr(str(), true) }), true),
+      }),
+    ];
+
+    expect(diff(base, optional)).toEqual([
+      {
+        kind: 'added-field',
+        docType: 'post',
+        path: 'seo',
+        after: { kind: 'object', required: false },
+      },
+    ]);
+    expect(diff(base, required)).toEqual([
+      {
+        kind: 'added-field',
+        docType: 'post',
+        path: 'seo',
+        after: { kind: 'object', required: true },
       },
     ]);
   });
@@ -400,7 +436,7 @@ describe('diffSchemas', () => {
     ]);
   });
 
-  it('reports a portable text member added as a change to the field', () => {
+  it('does not report a portable text member added to a field', () => {
     const base = [
       documentEntry('post', { body: attr(array(named('block', { text: attr(str()) }))) }),
     ];
@@ -410,14 +446,71 @@ describe('diffSchemas', () => {
       }),
     ];
 
+    expect(diff(base, head)).toEqual([]);
+  });
+
+  it('reports the removed portable text member and not the added one', () => {
+    const base = [
+      documentEntry('post', {
+        body: attr(array(union(named('block', {}), named('image', {}), named('callout', {})))),
+      }),
+    ];
+    const head = [
+      documentEntry('post', {
+        body: attr(array(union(named('block', {}), named('quote', {})))),
+      }),
+    ];
+
     expect(diff(base, head)).toEqual([
       {
         kind: 'type-changed',
         docType: 'post',
         path: 'body',
-        before: { kind: 'portableText', of: ['block'], required: false },
-        after: { kind: 'portableText', of: ['block', 'callout'], required: false },
-        detail: 'portableText(block) → portableText(block|callout)',
+        before: { kind: 'portableText', of: ['block', 'callout', 'image'], required: false },
+        after: { kind: 'portableText', of: ['block', 'quote'], required: false },
+        removedMembers: ['callout', 'image'],
+        detail: 'portableText(block|callout|image) → portableText(block|quote)',
+      },
+    ]);
+  });
+
+  it('does not report a reference that gains a target', () => {
+    const base = [
+      typeEntry('author.reference', reference('author')),
+      documentEntry('post', { writer: attr(inline('author.reference')) }),
+    ];
+    const head = [
+      typeEntry('author.reference', reference('author')),
+      typeEntry('category.reference', reference('category')),
+      documentEntry('post', {
+        writer: attr(union(inline('author.reference'), inline('category.reference'))),
+      }),
+    ];
+
+    expect(diff(base, head)).toEqual([]);
+  });
+
+  it('reports a reference target that is dropped even when another is added', () => {
+    const base = [
+      typeEntry('author.reference', reference('author')),
+      typeEntry('category.reference', reference('category')),
+      documentEntry('post', { writer: attr(inline('author.reference')) }),
+    ];
+    const head = [
+      typeEntry('author.reference', reference('author')),
+      typeEntry('category.reference', reference('category')),
+      documentEntry('post', { writer: attr(inline('category.reference')) }),
+    ];
+
+    expect(diff(base, head)).toEqual([
+      {
+        kind: 'type-changed',
+        docType: 'post',
+        path: 'writer',
+        before: { kind: 'reference', refTo: ['author'], required: false },
+        after: { kind: 'reference', refTo: ['category'], required: false },
+        removedTargets: ['author'],
+        detail: 'ref(author) → ref(category)',
       },
     ]);
   });
@@ -437,6 +530,7 @@ describe('diffSchemas', () => {
         path: 'blocks',
         before: { kind: 'union', of: ['embed', 'quote'], required: false },
         after: { kind: 'union', of: ['gallery', 'quote'], required: false },
+        removedMembers: ['embed'],
         detail: 'union(embed|quote) → union(gallery|quote)',
       },
     ]);
