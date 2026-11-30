@@ -151,6 +151,75 @@ describe('normalise', () => {
     expect(field(schema, 'post', 'media')?.refTo).toEqual(['image', 'video']);
   });
 
+  it('reads a field that points at several types as one reference', () => {
+    const schema = normalise([
+      typeEntry('author.reference', reference('author')),
+      typeEntry('category.reference', reference('category')),
+      documentEntry('post', {
+        owner: attr(union(inline('category.reference'), inline('author.reference'))),
+      }),
+    ]);
+
+    expect(field(schema, 'post', 'owner')).toEqual({
+      kind: 'reference',
+      refTo: ['author', 'category'],
+      required: false,
+    });
+  });
+
+  it('keeps one reference member for an array whose members point at several types', () => {
+    const schema = normalise([
+      typeEntry('author.reference', reference('author')),
+      typeEntry('category.reference', reference('category')),
+      documentEntry('post', {
+        contributors: attr(
+          array(
+            union(
+              object({ _key: attr(str(), true) }, { rest: inline('category.reference') }),
+              object({ _key: attr(str(), true) }, { rest: inline('author.reference') }),
+            ),
+          ),
+        ),
+      }),
+    ]);
+
+    expect(field(schema, 'post', 'contributors')).toEqual({
+      kind: 'array',
+      of: ['reference'],
+      required: false,
+    });
+    expect(field(schema, 'post', 'contributors[]')).toEqual({
+      kind: 'reference',
+      refTo: ['author', 'category'],
+      required: false,
+    });
+  });
+
+  it('keeps a union with a reference and an object as a union', () => {
+    const schema = normalise([
+      typeEntry('author.reference', reference('author')),
+      documentEntry('post', {
+        link: attr(union(inline('author.reference'), named('externalLink', { href: attr(str()) }))),
+      }),
+    ]);
+
+    expect(field(schema, 'post', 'link')).toEqual({
+      kind: 'union',
+      of: ['externalLink', 'reference'],
+      required: false,
+    });
+  });
+
+  it('lists each member kind once in an array', () => {
+    const schema = normalise([
+      documentEntry('post', {
+        scores: attr(array(union(num(), num()))),
+      }),
+    ]);
+
+    expect(field(schema, 'post', 'scores')?.of).toEqual(['number']);
+  });
+
   it('expands a named type under every field that uses it', () => {
     const schema = normalise([
       typeEntry('address', named('address', { street: attr(str(), true) })),

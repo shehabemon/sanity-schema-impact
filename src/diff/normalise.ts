@@ -186,7 +186,7 @@ function emitArray(
   stack: readonly string[],
 ): void {
   const members = memberNodes(ofRaw, path);
-  const names = members.map((member) => describeMember(ctx, member, path)).sort();
+  const names = uniqueSorted(members.map((member) => describeMember(ctx, member, path)));
 
   if (names.includes('block')) {
     setField(ctx, path, { kind: 'portableText', of: names, required });
@@ -211,7 +211,13 @@ function emitUnion(
     return;
   }
 
-  const names = members.map((member) => describeMember(ctx, member, path)).sort();
+  const targets = referenceTargetsOf(ctx, members, path);
+  if (targets !== undefined) {
+    setField(ctx, path, { kind: 'reference', refTo: targets, required });
+    return;
+  }
+
+  const names = uniqueSorted(members.map((member) => describeMember(ctx, member, path)));
   setField(ctx, path, { kind: 'union', of: names, required });
   for (const member of members) {
     descendMember(ctx, path, member, stack);
@@ -242,10 +248,11 @@ function describeMember(ctx: Context, member: RawNode, path: string): string {
       if (node.dereferencesTo !== undefined) return 'reference';
       return typeLiteral(node.attributes, path) ?? 'object';
     }
-    case 'union':
-      return literalValues(node.of.map((item) => narrowNode(item, path))) === undefined
-        ? 'union'
-        : 'string';
+    case 'union': {
+      const members = node.of.map((item) => narrowNode(item, path));
+      if (literalValues(members) !== undefined) return 'string';
+      return referenceTargetsOf(ctx, members, path) === undefined ? 'union' : 'reference';
+    }
     case 'array':
       return 'array';
     default:
@@ -279,6 +286,29 @@ function peel(ctx: Context, node: RawNode, path: string): Peeled {
 function memberNodes(ofRaw: unknown, path: string): RawNode[] {
   const node = narrowNode(ofRaw, path);
   return node.type === 'union' ? node.of.map((item) => narrowNode(item, path)) : [node];
+}
+
+/**
+ * Sorted, de-duplicated targets when every member is a reference, otherwise undefined. A field
+ * that points at two types extracts as a union of two reference types, and reads as one reference.
+ */
+function referenceTargetsOf(
+  ctx: Context,
+  members: readonly RawNode[],
+  path: string,
+): string[] | undefined {
+  if (members.length === 0) return undefined;
+  const targets: string[] = [];
+  for (const member of members) {
+    const { node } = peel(ctx, member, path);
+    if (node.type !== 'object' || node.dereferencesTo === undefined) return undefined;
+    targets.push(...referenceTargets(node.dereferencesTo, path));
+  }
+  return uniqueSorted(targets);
+}
+
+function uniqueSorted(names: readonly string[]): string[] {
+  return [...new Set(names)].sort();
 }
 
 /** Sorted literal values when every member is a string literal, otherwise undefined. */
