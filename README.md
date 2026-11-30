@@ -14,7 +14,7 @@ One comment on the pull request, updated on every push. This one is from [a real
 
 ![The schema impact comment on a pull request: removing two post fields leaves data in 360 and 249 documents, making the slug required affects 16 documents, and a new 60-character title limit fails on 3 documents](https://raw.githubusercontent.com/shehabemon/sanity-schema-impact/main/docs/images/pr-comment.png)
 
-It catches removed fields and types that still hold data, fields that became required, type changes, possible renames, changed option lists, and new validation errors from rules such as `max(40)` or custom validators.
+It catches removed fields and types that still hold data, fields that became required, type changes, possible renames, changed option lists, and new validation errors from rules such as `max(40)` or custom validators. It can also list the [queries in your app](#check-the-queries-in-your-app) that read what the change removes.
 
 ## Setup
 
@@ -39,6 +39,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm # reuses downloaded packages between runs
       - run: npm ci # installs the Studio's dependencies
       - uses: shehabemon/sanity-schema-impact@v0
         env:
@@ -49,31 +53,58 @@ jobs:
           studio: studio # the folder with sanity.config.ts
 ```
 
-Change three values: your project ID, your dataset, and the Studio folder (`.` if `sanity.config.ts` is at the repository root). The project ID isn't a secret, so it can sit in the file.
+Change three values: your project ID, your dataset, and the Studio folder (`.` if `sanity.config.ts` is at the repository root). The project ID isn't a secret, so it can sit in the file. If `sanity.config.ts` defines several workspaces, also add `workspace: <name>` under `with:`. To check staging as well, list both datasets: `SANITY_STUDIO_DATASET: production,staging`. To compare with the schema bound to the dataset instead of `main`, set `base: deployed`, which has limits listed in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#the-deployed-schema).
 
 **3. Open a pull request that changes the schema.** The comment appears when the job finishes.
 
 <details>
 <summary>Using pnpm, yarn, or a Studio with its own <code>package.json</code>?</summary>
 
-The Studio's dependencies only need to be installed before the action runs. Replace the `npm ci` line with what your repository uses:
+The Studio's dependencies only need to be installed before the action runs. Replace the `setup-node` and `npm ci` steps with what your repository uses:
 
 ```yaml
-# pnpm
+# pnpm (action-setup has to come before setup-node for the cache)
 - uses: pnpm/action-setup@v6.1.1
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: pnpm
 - run: pnpm install --frozen-lockfile
 
 # yarn
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: yarn
 - run: yarn install --frozen-lockfile
 
 # a Studio in a subfolder with its own lockfile
+- uses: actions/setup-node@v7.1.0
+  with:
+    node-version: 22
+    cache: npm
+    cache-dependency-path: studio/package-lock.json
 - run: npm ci
   working-directory: studio
 ```
 
 </details>
 
+To skip pull requests that don't touch the Studio, add a `paths` filter under `pull_request:`, as shown in the [reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#behaviour). Most of the job's time is installing dependencies, so this saves the most.
+
 By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. To get the comment without a failing check, add `fail-on: none` under `with:`.
+
+## Check the queries in your app
+
+If the same repository holds the site that reads the content, add its folder under `with:`:
+
+```yaml
+with:
+  studio: studio
+  queries: apps/web
+```
+
+The check then finds the GROQ queries in that folder, types each one against the old and the new schema, and lists the ones that read a removed field, a deleted type or a field whose type changed, with the file and line. It finds `groq` tagged templates, `defineQuery` calls and plain strings that start with `*[`, and fills in fragments from constants, imports and `@/` paths. Your app's code is only read, never run.
 
 ## Run it locally
 
@@ -103,6 +134,7 @@ Custom validators in your Studio run during the check, with the token in their e
 ## Documentation
 
 - [Configuration reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md): every Action input and CLI option, fail rules and exit codes
+- [Query check](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#query-check): what it finds in your app, what it reports, and what it skips
 - [Migration scaffolds](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#migration-scaffolds): generate `unset` and rename migrations for the changes it finds
 - [Limitations](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#limitations): what the schema extract can and can't see
 - [Contributing](https://github.com/shehabemon/sanity-schema-impact/blob/main/CONTRIBUTING.md)

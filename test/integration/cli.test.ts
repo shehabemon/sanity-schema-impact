@@ -77,6 +77,8 @@ function deps(cwd: string, stdout: string[], stderr: string[]): RunDeps {
     createReader: createSanityReader,
     signals: { on: () => undefined, exit: () => undefined },
     fetch: globalThis.fetch,
+    readDescriptor: () => Promise.reject(new Error('the deployed schema is not used here')),
+    converterPath: '',
   };
 }
 

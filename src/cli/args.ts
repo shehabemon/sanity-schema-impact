@@ -21,6 +21,10 @@ export interface CliOptions {
   readonly migrations?: { readonly dir?: string };
   /** Studio variable names from `--pass-env`, validated but not yet read from the environment. */
   readonly passEnv?: readonly string[];
+  /** The Studio workspace to check, for a Studio with more than one. */
+  readonly workspace?: string;
+  /** App folders to look for GROQ queries in, as typed. The caller resolves them. */
+  readonly queries?: readonly string[];
 }
 
 export type ParsedArgs =
@@ -33,10 +37,24 @@ const FORMATS: readonly OutputFormat[] = ['table', 'md', 'json'];
 
 const FULL_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/i;
 
+/** The rule Sanity applies to workspace names. It also keeps the name safe in the comment marker. */
+const WORKSPACE_NAME = /^[a-z0-9][a-z0-9_-]*$/i;
+
 function label(value: string | undefined, flag: string): string | undefined {
   if (value === undefined) return undefined;
   if (value.trim() === '') throw new Error(`${flag} needs a name.`);
   return value;
+}
+
+/** `--queries apps/web,apps/admin` as a list. An empty value is a mistake, not "no folders". */
+function parseFolders(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  const folders = value
+    .split(',')
+    .map((folder) => folder.trim())
+    .filter((folder) => folder !== '');
+  if (folders.length === 0) throw new Error('--queries needs at least one folder.');
+  return [...new Set(folders)];
 }
 
 function isFormat(value: string): value is OutputFormat {
@@ -62,6 +80,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       'head-name': { type: 'string' },
       'head-sha': { type: 'string' },
       'pass-env': { type: 'string' },
+      workspace: { type: 'string' },
+      queries: { type: 'string' },
       migrations: { type: 'boolean' },
       'migrations-dir': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -92,10 +112,19 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
 
   const passEnv = parsePassEnv(values['pass-env']);
 
+  const { workspace } = values;
+  if (workspace !== undefined && !WORKSPACE_NAME.test(workspace)) {
+    throw new Error(
+      '--workspace needs a Sanity workspace name: letters, digits, - and _, not starting with - or _.',
+    );
+  }
+
   const migrations =
     migrationsDir !== undefined || values.migrations === true
       ? { ...(migrationsDir === undefined ? {} : { dir: migrationsDir }) }
       : undefined;
+
+  const queries = parseFolders(values.queries);
 
   return {
     kind: 'run',
@@ -112,6 +141,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       ...(headSha === undefined ? {} : { headSha }),
       ...(migrations === undefined ? {} : { migrations }),
       ...(passEnv.length === 0 ? {} : { passEnv }),
+      ...(workspace === undefined ? {} : { workspace }),
+      ...(queries === undefined ? {} : { queries }),
     },
   };
 }

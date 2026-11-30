@@ -54,7 +54,7 @@ describe('parseFailOn', () => {
 
   it('rejects an unknown rule and lists the valid names', () => {
     expect(() => parseFailOn('data-loss,breaking')).toThrow(
-      'Unknown --fail-on rule "breaking". Use one of: data-loss, newly-required, options-changed, validation-error, validation-warning, any, none.',
+      'Unknown --fail-on rule "breaking". Use one of: data-loss, newly-required, options-changed, validation-error, validation-warning, query-change, any, none.',
     );
   });
 
@@ -253,5 +253,36 @@ describe('evaluate', () => {
 
   it('returns nothing for a clean report', () => {
     expect(evaluate(buildReport(input()), parseFailOn(undefined))).toEqual([]);
+  });
+});
+
+describe('evaluate query-change', () => {
+  const queries = {
+    checked: 2,
+    affected: [
+      {
+        file: 'web/q.ts',
+        line: 1,
+        findings: [{ path: 'title', kind: 'always-null' as const, before: 'a string' }],
+      },
+    ],
+    skipped: [],
+  };
+
+  it('matches when a checked query is affected, and any matches too', () => {
+    const report = buildReport(input({ queries }));
+
+    expect(evaluate(report, ['query-change', 'any'])).toEqual(['query-change', 'any']);
+  });
+
+  it('does not match when no query is affected or none were checked', () => {
+    expect(
+      evaluate(buildReport(input({ queries: { ...queries, affected: [] } })), ['query-change']),
+    ).toEqual([]);
+    expect(evaluate(buildReport(input()), ['query-change'])).toEqual([]);
+  });
+
+  it('stays out of the default rules', () => {
+    expect(DEFAULT_FAIL_ON).not.toContain('query-change');
   });
 });

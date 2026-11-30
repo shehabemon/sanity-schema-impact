@@ -55,6 +55,32 @@ describe('toMarkdown', () => {
     expect(text.split('\n')[0]).toBe('<!-- sanity-schema-impact -->');
   });
 
+  it('marks a deployed-base report apart from the git-base comment for the same workspace', () => {
+    const deployed = toMarkdown(
+      buildReport(input({ base: { ref: 'deployed schema' }, workspace: 'staging' })),
+    );
+    const gitBase = toMarkdown(buildReport(input({ workspace: 'staging' })));
+
+    expect(deployed.split('\n')[0]).toBe(
+      '<!-- sanity-schema-impact workspace=staging base=deployed -->',
+    );
+    expect(gitBase.split('\n')[0]).toBe('<!-- sanity-schema-impact workspace=staging -->');
+  });
+
+  it('marks a deployed-base report without a workspace', () => {
+    const text = toMarkdown(buildReport(input({ base: { ref: 'deployed schema' } })));
+
+    expect(text.split('\n')[0]).toBe('<!-- sanity-schema-impact base=deployed -->');
+  });
+
+  it('names the workspace in the marker and the heading line when one is checked', () => {
+    const text = toMarkdown(buildReport(input({ workspace: 'staging' })));
+    const lines = text.split('\n');
+
+    expect(lines[0]).toBe('<!-- sanity-schema-impact workspace=staging -->');
+    expect(text).toContain('project `proj1`, dataset `fixture`, workspace `staging`.');
+  });
+
   it('puts one sentence per structural change in a table row', () => {
     const text = toMarkdown(buildReport(input({ impact: [removed] })));
 
@@ -385,5 +411,113 @@ describe('toMarkdown with Sanity v3 markers', () => {
       "| warning | product | title | Field 'title' does not exist on type 'collectionTitle' | 129 published documents (25 drafts, 6 in releases) |",
     );
     expect(text).not.toContain(': Field');
+  });
+});
+
+describe('toMarkdown queries section', () => {
+  const affected = {
+    name: 'postQuery',
+    file: 'web/lib/queries.ts',
+    line: 5,
+    findings: [
+      { path: 'featuredImage', kind: 'always-null', before: 'an object' },
+      { path: 'slug', kind: 'type-changed', before: 'an object', after: 'a string' },
+    ],
+  } as const;
+
+  it('leaves the section out when no queries were checked', () => {
+    expect(toMarkdown(buildReport(input()))).not.toContain('### Queries');
+  });
+
+  it('lists each affected query with what changes in its result', () => {
+    const text = toMarkdown(
+      buildReport(input({ queries: { checked: 12, affected: [affected], skipped: [] } })),
+    );
+
+    expect(text).toContain('### Queries');
+    expect(text).toContain('Checked 12 queries. 1 reads something this change removes or changes.');
+    expect(text).toContain('| Query | What changes in its result |');
+    expect(text).toContain(
+      '| `postQuery` in `web/lib/queries.ts:5` | `featuredImage` has no type in the new schema (was an object)<br>`slug` changes from an object to a string |',
+    );
+    expect(text).toContain(
+      'Existing documents keep what they hold, so these queries still return it',
+    );
+    expect(text.indexOf('### Queries')).toBeLessThan(text.indexOf('### Validation'));
+  });
+
+  it('says so when no checked query is affected', () => {
+    const text = toMarkdown(
+      buildReport(input({ queries: { checked: 1, affected: [], skipped: [] } })),
+    );
+
+    expect(text).toContain('Checked 1 query. None reads anything this change removes or changes.');
+  });
+
+  it('puts the queries it could not check in a collapsed block with the reason', () => {
+    const text = toMarkdown(
+      buildReport(
+        input({
+          queries: {
+            checked: 3,
+            affected: [],
+            skipped: [{ file: 'web/a.ts', line: 7, reason: '`size()` is not a constant' }],
+          },
+        }),
+      ),
+    );
+
+    expect(text).toContain('<summary>1 query could not be checked</summary>');
+    expect(text).toContain('| `web/a.ts:7` | `size()` is not a constant |');
+  });
+});
+
+describe('toMarkdown with several datasets', () => {
+  it('gives each dataset its own structure and validation, and names the datasets that failed', () => {
+    const first = buildReport(input({ impact: [removed] }));
+    const quiet = { ...removed, published: 0, drafts: 0, versions: 0, sample: [] };
+    const report = {
+      ...first,
+      failures: ['data-loss'],
+      datasets: [
+        {
+          dataset: 'fixture',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: ['data-loss'],
+        },
+        {
+          dataset: 'staging',
+          summary: first.summary,
+          changes: [quiet],
+          validation: first.validation,
+          failures: [],
+        },
+      ],
+    };
+    const text = toMarkdown(report);
+
+    expect(text).toContain('project `proj1`, datasets `fixture`, `staging`.');
+    expect(text).toContain('### Dataset `fixture`\n\n#### Structure');
+    expect(text).toContain('### Dataset `staging`\n\n#### Structure');
+    expect(text.match(/#### Validation/g)).toHaveLength(2);
+    expect(text).toContain('Failed rules: `data-loss` in `fixture`.');
+  });
+});
+
+describe('toMarkdown with the deployed schema as the base', () => {
+  it('names the base without a commit and says validation needs a git base', () => {
+    const text = toMarkdown(
+      buildReport(
+        input({
+          base: { ref: 'deployed schema' },
+          validation: { skipped: 'The validation diff needs a git base.' },
+        }),
+      ),
+    );
+
+    expect(text).toContain('`deployed schema` to `change` (`bbbbbbb`)');
+    expect(text).toContain('Validation skipped: The validation diff needs a git base.');
   });
 });

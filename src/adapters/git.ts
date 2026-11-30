@@ -58,6 +58,12 @@ export async function resolveSha(ctx: GitContext, ref: string): Promise<string> 
   return result.stdout.trim();
 }
 
+/** True when git resolves `name` to a branch, tag or other ref, the way `--base` would. */
+export async function refExists(ctx: GitContext, name: string): Promise<boolean> {
+  const result = await raw(ctx, ['rev-parse', '--verify', '--quiet', name]);
+  return result.code === 0;
+}
+
 /** Checks out a commit into a detached worktree. The path must not exist yet. */
 export async function addWorktree(ctx: GitContext, sha: string, path: string): Promise<void> {
   await git(ctx, ['worktree', 'add', '--detach', path, sha]);

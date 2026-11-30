@@ -36,16 +36,24 @@ function git(args: string[]): string {
 
 interface FakeOptions {
   failBaseExtract?: boolean;
+  /** The base Studio lacks the workspace, as when a pull request adds it. */
+  baseLacksWorkspace?: string;
+  calls?: CommandOptions[];
 }
 
 /** Real git, real schema diff. The Sanity CLI and the dataset are faked. */
 function fakeCli(options: FakeOptions = {}): CommandRunner {
   return async (call: CommandOptions): Promise<CommandResult> => {
     if (call.cmd === 'git') return runCommand(call);
+    options.calls?.push(call);
     const isHead = call.cwd === studio;
     if (call.args[0] === 'schema') {
       if (!isHead && options.failBaseExtract) {
         return { code: 2, stdout: '', stderr: 'Failed to extract' };
+      }
+      if (!isHead && options.baseLacksWorkspace !== undefined) {
+        const stderr = ` ›   Error: Could not find "${options.baseLacksWorkspace}" workspace. Available workspaces: production\n`;
+        return { code: 1, stdout: '', stderr };
       }
       const out = call.args[call.args.indexOf('--path') + 1] ?? '';
       await copyFile(isHead ? removedFieldAfter : removedFieldBefore, out);
@@ -172,5 +180,110 @@ describe('runPipeline', () => {
     await cleanup.run();
 
     expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);
+  });
+
+  it('runs every Sanity command on the workspace it is given', async () => {
+    const cleanup = createCleanup();
+    const calls: CommandOptions[] = [];
+    const report = await runPipeline({
+      ...options(cleanup, {}, { calls }),
+      workspace: 'staging',
+    });
+    await cleanup.run();
+
+    expect(calls.map((call) => call.args[0])).toEqual([
+      'schema',
+      'schema',
+      'documents',
+      'documents',
+    ]);
+    for (const call of calls) {
+      expect(call.args.slice(-2)).toEqual(['--workspace', 'staging']);
+    }
+    expect(report.workspace).toBe('staging');
+  });
+
+  it('explains a workspace that the base branch does not have yet', async () => {
+    const cleanup = createCleanup();
+    await expect(
+      runPipeline({
+        ...options(cleanup, { skipValidation: true }, { baseLacksWorkspace: 'staging' }),
+        workspace: 'staging',
+      }),
+    ).rejects.toThrow(
+      'main has no workspace named "staging", so there is nothing to compare it with. Its workspaces are production.',
+    );
+    await cleanup.run();
+
+    expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);
+  });
+
+  it('checks the GROQ queries in the app folders against both extracts', async () => {
+    const web = join(repo, 'web', 'lib');
+    await mkdir(web, { recursive: true });
+    await writeFile(
+      join(web, 'queries.ts'),
+      [
+        "import groq from 'groq';",
+        'export const productQuery = groq`*[_type == "product"]{ title, legacySku }`;',
+        'export const titles = groq`*[_type == "product"]{ title }`;',
+      ].join('\n'),
+    );
+    const cleanup = createCleanup();
+    const report = await runPipeline({
+      ...options(cleanup, { skipValidation: true }),
+      queryDirs: [join(repo, 'web')],
+    });
+    await cleanup.run();
+
+    expect(report.queries).toEqual({
+      checked: 2,
+      affected: [
+        {
+          name: 'productQuery',
+          file: 'web/lib/queries.ts',
+          line: 2,
+          findings: [{ path: '[].legacySku', kind: 'always-null', before: 'a string' }],
+        },
+      ],
+      skipped: [],
+    });
+  });
+
+  it('refuses a query folder outside the repository', async () => {
+    const cleanup = createCleanup();
+    await expect(
+      runPipeline({ ...options(cleanup, { skipValidation: true }), queryDirs: [scratch] }),
+    ).rejects.toThrow('The query folders must be inside the repository.');
+    await cleanup.run();
+  });
+
+  it('counts and validates each dataset, and fails on the rules any of them match', async () => {
+    const staging: SanityReader = {
+      fetch: <T>(query: string): Promise<T> => {
+        if (query.startsWith('count(')) return Promise.resolve(3 as T);
+        const ids = [...query.matchAll(/"(\d+)": \{/g)].map((match) => match[1] ?? '');
+        return Promise.resolve(
+          Object.fromEntries(
+            ids.map((id) => [id, { published: 0, drafts: 0, versions: 0, sample: [] }]),
+          ) as T,
+        );
+      },
+    };
+    const cleanup = createCleanup();
+    const report = await runPipeline({
+      ...options(cleanup, { skipValidation: true }),
+      otherDatasets: [{ dataset: 'staging', reader: staging }],
+    });
+    await cleanup.run();
+
+    expect(report.dataset).toBe('fixture');
+    expect(
+      report.datasets?.map((each) => [each.dataset, each.summary.affected, each.failures]),
+    ).toEqual([
+      ['fixture', 1, ['data-loss']],
+      ['staging', 0, []],
+    ]);
+    expect(report.failures).toEqual(['data-loss']);
   });
 });

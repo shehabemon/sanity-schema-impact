@@ -557,3 +557,46 @@ describe('action pass-env input', () => {
     LONG,
   );
 });
+
+describe('action workspace input', () => {
+  it(
+    'forwards the workspace to the CLI, and passes nothing when the input is empty',
+    async () => {
+      const named = await runAction({ event: 'push', inputs: { workspace: 'staging' } });
+      expect(named.argv.slice(-2)).toEqual(['--workspace', 'staging']);
+
+      const empty = await runAction({ event: 'push' });
+      expect(empty.argv).not.toContain('--workspace');
+    },
+    LONG,
+  );
+});
+
+describe('action base input', () => {
+  it(
+    'compares with the deployed schema, and fetches no branch for it',
+    async () => {
+      const deployed = await runAction({ event: 'push', inputs: { base: 'deployed' } });
+      const resolve = deployed.steps.find((step) => step.name === 'Resolve the base branch');
+      expect(resolve?.code).toBe(0);
+      const flag = deployed.argv.indexOf('--base');
+      expect(deployed.argv[flag + 1]).toBe('deployed');
+      expect(deployed.argv).toContain('deployed schema');
+    },
+    LONG,
+  );
+});
+
+describe('action queries input', () => {
+  it(
+    'forwards the folders to the CLI, and passes nothing when the input is empty',
+    async () => {
+      const named = await runAction({ event: 'push', inputs: { queries: 'apps/web,apps/admin' } });
+      expect(named.argv.slice(-2)).toEqual(['--queries', 'apps/web,apps/admin']);
+
+      const empty = await runAction({ event: 'push' });
+      expect(empty.argv).not.toContain('--queries');
+    },
+    LONG,
+  );
+});

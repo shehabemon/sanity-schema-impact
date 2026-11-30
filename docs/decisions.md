@@ -681,3 +681,111 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** The release job installed every dev dependency and ran `pnpm/action-setup`, a third-party action pinned by tag, in the same job that could get an npm publish token. A moved tag or a bad dependency could have published under my name.
 - **Choice:** Every action in the workflows and in `action.yml` is pinned by commit SHA, with the version in a comment. `release.yml` has two jobs. `build` installs, runs the checks, packs, and checks the tarball's contents. `publish` gets `id-token: write`, downloads the tarball and runs `npm publish` on it, with no install, no checkout and only GitHub's own actions. The file name stays the same, so npm's trusted-publisher setting still matches.
 - **Trade-off:** Updating an action means looking up its SHA, which a Dependabot config for Actions can do later. The tarball check is a short list of files, not a full comparison.
+
+## 114. A Studio with several workspaces names one with `--workspace`
+
+- **Context:** Agencies often keep production and staging in one `sanity.config.ts` as two workspaces. I checked on a copy of the fixture Studio with two workspaces: `schema extract` and `documents validate` both stop with "Multiple workspaces found" and list the names, so the tool failed on these Studios with Sanity's raw stderr. Sanity 3.79 and 6.25 both take `--workspace` on both commands, and a single-workspace Studio ignores the flag.
+- **Choice:** `--workspace` (Action input `workspace`) is passed to all four Sanity runs, base and head. The name has to match Sanity's own rule, `^[a-z0-9][a-z0-9_-]*$`. Sanity's workspace errors become one sentence that says what to do and lists the workspaces. The head is extracted first, so a typo reads as "no workspace named", and only a workspace the head has and the base lacks gets the "nothing to compare" message. The report names the workspace, and the comment marker carries it (`<!-- sanity-schema-impact workspace=staging -->`), so one step per workspace gives one comment per workspace instead of each overwriting the last.
+- **Trade-off:** The tool doesn't pick a workspace itself or check every workspace in one run. The dataset isn't read from the workspace either, so the user sets both. A pull request that adds a workspace fails with exit 2 until the base has it.
+
+## 115. Exit 1 from `documents validate` with no error markers is a failure
+
+- **Context:** Entry 45 reads exit 1 as "errors found" and expected auth and dataset problems to exit with another code. Checking the workspace errors showed that a missing workspace, a bad token and a missing dataset all exit 1, with nothing on stdout (spike 9.5 had already seen it for a missing login). Read as a result, that is zero markers: every problem in the head would show as fixed, and the check would pass. The workspace case was only caught because the extract ran first.
+- **Choice:** Exit 1 counts as a result only when stdout has at least one error-level marker. Otherwise the run fails with the stderr tail, with Sanity's wrapped `›` lines joined into one line and colour codes removed.
+- **Trade-off:** If a Sanity release ever exits 1 for warnings alone, the check fails loudly instead of passing. That is the safer way to be wrong.
+
+## 116. The Studio's Sanity version is checked before the first run
+
+- **Context:** `sanity schema extract` first shipped in 3.33.0. On an older Studio the run failed with Sanity's unknown-command error and exit 2, which doesn't say what to upgrade. A Studio v2 has no `sanity` package at all.
+- **Choice:** When the `sanity` binary is found, the `sanity/package.json` in the same `node_modules` is read. Below 3.33 the run stops with the version found and what to upgrade. `@sanity/core` without a `sanity` package means Studio v2, which is refused by name. Only the major and minor are compared, so a 3.33 prerelease passes.
+- **Trade-off:** A version that doesn't parse, or a `sanity` package that sits somewhere other than the binary, lets the run go ahead. The worst case is Sanity's own error, as before.
+
+## 117. Base and head run side by side
+
+- **Context:** A run did its four Sanity processes one after another: two extracts, then two validations. Locally that was about 28 seconds, nearly all of it Studio loading. The base and head runs don't depend on each other.
+- **Choice:** The two extracts run together, then the counts and both validations run together. `Promise.allSettled` waits for every process before an error is thrown, so cleanup never removes the base checkout under a running process, and the head's error still comes first. On the fixture the run dropped from 27.6 to 15.6 seconds, with the same JSON report, with and without validation markers. The README's workflow also caches the package manager's downloads, because installing the Studio's dependencies is most of the job's time.
+- **Trade-off:** Two Studio processes at once use twice the memory, and the gain depends on the runner having two cores. GitHub's standard runners do. I measured it locally, not on a runner.
+
+## 118. The query check finds queries itself instead of using TypeGen
+
+- **Context:** A schema change can break the site that reads the content: a removed field, a deleted type, a changed shape. Sanity's TypeGen already finds queries and types them, but only queries assigned to a variable. In four real Sanity repositories with queries, two assigned them, one wrote `groq` templates inline in `fetch` calls, and one used plain template strings with `${FIELDS}` fragments. TypeGen found 0 of Salve's 18. `@sanity/codegen`, its library, brings Babel's whole toolchain, Prettier and a file watcher into the process that holds the token.
+- **Choice:** Discovery is my own, on `@babel/parser` alone (parse only, nothing runs): `groq` tags, `defineQuery`, and strings and templates that start with `*[`. Constants are filled in across files through relative imports, default and named exports, re-exports and tsconfig path aliases. Files without a query hint are parsed only when a query imports from them. The types come from `groq-js`, Sanity's GROQ library, run on the extracts the tool already has, so no Studio code runs for this. On the four repositories it found 19, 9, 14 and 14 queries, with one genuinely dynamic query skipped, in under 70 ms each. Two dependencies, `@babel/parser` 7 (Babel 8 needs Node 22.18) and `groq-js`, plus four small packages under them.
+- **Trade-off:** A query built at runtime, or from a package outside the folders, is skipped and listed with the reason. The finder is a heuristic: a string that starts with `*[` but isn't a query would be typed and most likely show no change.
+
+## 119. Query results are compared as types, and the report speaks about the schema
+
+- **Context:** Each query is typed against both extracts. The two type trees then need comparing in a way that only reports what breaks a reader. A real run on Salve's 19 queries with a type deleted listed a 20-member union for an untyped lookup (`->` with no known target types as every document), and called a removed field "always null" though its 249 documents still return it.
+- **Choice:** The comparison walks objects, arrays and unions, pairs union members by `_type` and follows inline types with a guard for recursive ones. It reports: no matching type, no type, missing from a spread, changed kind, newly nullable. Added fields and newly required ones are left out. A union of four or more document types counts as an untyped lookup and isn't compared. A `_type` reads as documents only when the schema has a document of that name, so an `image` is "an object of type `image`". The sentences talk about the new schema, and a note under the table says stored content keeps its values until a migration changes them. `query-change` is a new rule and stays out of the defaults, because the section is opt-in.
+- **Trade-off:** A query that does ask for four or more document types by name isn't compared. groq-js marks `typeEvaluate` as beta, so its types may shift between releases.
+
+## 120. No comparison against the deployed schema for now
+
+- **Context:** Sanity can store a deployed schema per workspace (`sanity schema deploy`), and comparing a pull request against it would catch drift between the code and what the dataset was deployed with. I checked on the fixture: `sanity schemas list` with the Viewer token fails with "missing one of the following grants sanity.project/deployStudio, sanity.project/deploySchema".
+- **Choice:** Left out. Reading the stored schema needs a token that can deploy, and the check runs Studio code with its token in the environment on every pull request. The tool's promise is that a Viewer token is enough.
+- **Trade-off:** Drift between a branch and the deployed schema isn't reported. If Sanity lets a read-only token read stored schemas, this can come back as `--base deployed`.
+
+## 121. Several datasets are checked in one run, with one comment
+
+- **Context:** Agencies often keep production and staging datasets for the same schema. Two Action steps would extract the same schemas twice, and both would write the same comment, since the marker only carries the workspace.
+- **Choice:** `--dataset` (and `SANITY_STUDIO_DATASET`) takes a comma-separated list. The schemas are extracted once. Each dataset is then counted and validated with a reader of its own, one dataset after another, so no more than two Studio processes run at once. The report keeps its top-level fields for the first dataset and adds `datasets`, every dataset with its own counts, validation and rules, so a single-dataset report is unchanged. `failures` is the union, the comment names the dataset behind each failed rule, and scaffolds use the dataset where each change touches the most documents.
+- **Trade-off:** The run takes one validation pair longer per extra dataset. The Studio sees only the first dataset name. I could only test against one real dataset, because the fixture project has one, so the second is covered by the pipeline tests with a fake reader.
+
+## 122. The dataset's schema binding is readable with the Viewer token
+
+- **Context:** Entry 120 left out a comparison with the deployed schema, because the stored-schema list needs deploy grants. The schema binding of a dataset is a different endpoint. On the fixture, `GET /vX/schemas/dataset/{project}.{dataset}` with the Viewer token returns 404 "No default schema binding found", not 401, so the read is allowed. The fixture has no binding, and I didn't create one.
+- **Choice:** `--base deployed` (Action input `base: deployed`) reads the binding, then the descriptor it names, with the Viewer token. Sanity's CLI reads them the same way. Stored schemas from `sanity schema deploy` are still not read.
+- **Trade-off:** The path is tested against fixtures and the live 404 responses, not a bound dataset. It has no validation diff, and it needs a binding the team has set up.
+
+## 123. The stored schema is converted by the Studio's own Sanity, in a child process
+
+- **Context:** Turning a descriptor into an extract needs `createSchemaFromManifestTypes` and `extractSchema` from `@sanity/schema/_internal`, at the Studio's version. Loading them in the CLI would run the Studio's packages in the process that holds the token.
+- **Choice:** `deployed-convert.js` runs with the Studio as its folder, Node, and only PATH and HOME. It finds `sanity` through the Studio's own `node_modules` chain and refuses a global install, which tsx's lookup paths would otherwise find. The descriptor and the extract go through temp files. Exit code 3 means the Sanity is too old.
+- **Trade-off:** The Studio's dependencies have to be installed, which the extract already needs. Each deployed check starts one more Node process, which I haven't timed.
+
+## 124. `@sanity/schema-descriptor-utils` is a runtime dependency
+
+- **Context:** The API returns a descriptor in Sanity's own format. `convertToDefinition` in `@sanity/schema-descriptor-utils` turns it into the manifest format the Studio's compiler reads. Copying that conversion would mean following Sanity's format by hand.
+- **Choice:** Add `^1.4.0`. The package is 176 KB unpacked, and it brings `@sanity/descriptors` (126 KB) and `sha256-uint8array`. Those two were already in the lockfile through the fixture Studio, so the lockfile diff is three lines.
+- **Trade-off:** A format change in Sanity's package becomes a dependency bump here. The published package grows by about 300 KB unpacked, from npm's unpacked sizes.
+
+## 125. `deployed` is a keyword, so a git ref with that name stops the run
+
+- **Context:** `--base` takes a ref. A branch called `deployed` would make `--base deployed` mean two things.
+- **Choice:** The word always means the deployed schema. The run stops with exit 2 before reading anything, when `git rev-parse --verify deployed` resolves. That covers branches, tags and remote-tracking names, the same names `--base` would resolve.
+- **Trade-off:** A repository with a branch named `deployed` can't use the keyword. It has to rename the branch first.
+
+## 126. The deployed base skips the validation diff, and the report says so
+
+- **Context:** The validation diff runs `documents validate` in the base's Studio, from the base's code. A deployed schema has no code in the repository, and the converted extract can't stand in for the validators.
+- **Choice:** No worktree, and no validation run on either side. Every format shows "The validation diff needs a git base." The structural diff, the counts, the query check and the scaffolds run as usual.
+- **Trade-off:** Validation rule changes such as `min`, `max` and custom validators aren't compared with the deployed schema.
+
+## 127. `--base deployed` needs Sanity 4.5.0
+
+- **Context:** I checked the published `@sanity/schema` tarballs by export name. 4.5.0 is the first release whose `_internal` exports `createSchemaFromManifestTypes`, `extractSchema` and `DescriptorConverter`. 4.4.1 lacks `createSchemaFromManifestTypes`, and 3.75.0 has only `extractSchema`. That is a name check, not a run on each version.
+- **Choice:** The converter exits 3 with the installed version and the minimum, so the run stops with a clear message.
+- **Trade-off:** Studios on 3.x and early 4.x are refused. The name check doesn't show that conversion gives the same extract across 4.5 to 6.x. The only version I ran the conversion on is 6.25.0.
+
+## 128. The base loses the inline types of portable text blocks
+
+- **Context:** Sanity's manifest format has no `of` for block types, so an inline type such as `inlineMention` is missing from the converted base. The normalised structure still matches the extract (spike 11), and the Sanity CLI converts the same way.
+- **Choice:** Accept it and document it in the reference. I didn't patch the conversion, because that would change what Sanity's format means.
+- **Trade-off:** A query that filters on an inline block type may type differently against the deployed base.
+
+## 129. The report has no SHA for a deployed base
+
+- **Context:** A deployed schema has no commit. The binding's `schemaVersion` is a Lexicon descriptor ID, not a git SHA, so it doesn't fit in the SHA field.
+- **Choice:** The report's `sha` is optional. Text and Markdown show the base name alone, and JSON leaves the key out.
+- **Trade-off:** A report can't say which descriptor it compared with. Adding it later would be a new field, and would be a small change to the JSON format.
+
+## 130. One dataset per deployed check
+
+- **Context:** The binding belongs to one dataset, so each dataset can have a different schema. The pipeline loads one base per run.
+- **Choice:** `--base deployed` with a list of datasets exits 2 before reading anything. Run one check per dataset. The binding is per dataset, so `--workspace` chooses only the head's schema, and the check doesn't confirm that the binding belongs to that workspace.
+- **Trade-off:** A pull request that checks production and staging against their bindings needs one Action step per dataset.
+
+## 131. A deployed-base comment has its own marker
+
+- **Context:** The comment is found by its first line. A `base: deployed` step and a git-base step for the same workspace would write the same marker, so each would overwrite the other's comment.
+- **Choice:** When the base is the deployed schema, the marker gets `base=deployed`, for example `<!-- sanity-schema-impact workspace=staging base=deployed -->`. Git-base markers are unchanged, so existing comments are still found and updated. The matcher now compares the whole first line, so a marker can't match a longer one, and it accepts both forms.
+- **Trade-off:** A deployed-base comment and a git-base comment for the same workspace sit side by side on a pull request. That's two comments where one would be ambiguous.

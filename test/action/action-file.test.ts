@@ -28,6 +28,8 @@ describe('action.yml', () => {
       'skip-validation': 'false',
       install: 'false',
       'pass-env': '',
+      workspace: '',
+      queries: '',
       comment: 'true',
       'github-token': '${{ github.token }}',
     });
@@ -107,6 +109,22 @@ describe('action.yml', () => {
 
     expect(check?.env['PASS_ENV']).toBe('${{ inputs.pass-env }}');
     expect(check?.run).toContain('--pass-env "$PASS_ENV"');
+  });
+
+  it('passes the workspace through the step environment and never inside the script', () => {
+    const check = action.steps.find((step) => step.name === 'Run the schema impact check');
+
+    expect(check?.env['WORKSPACE']).toBe('${{ inputs.workspace }}');
+    expect(check?.run).toContain('--workspace "$WORKSPACE"');
+    expect(check?.run).not.toContain('inputs.workspace');
+  });
+
+  it('passes the query folders through the step environment and never inside the script', () => {
+    const check = action.steps.find((step) => step.name === 'Run the schema impact check');
+
+    expect(check?.env['QUERIES']).toBe('${{ inputs.queries }}');
+    expect(check?.run).toContain('--queries "$QUERIES"');
+    expect(check?.run).not.toContain('inputs.queries');
   });
 
   it('passes the comment token through the step environment', () => {

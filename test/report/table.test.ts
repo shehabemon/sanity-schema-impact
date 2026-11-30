@@ -42,6 +42,15 @@ describe('toTable', () => {
     );
   });
 
+  it('names the workspace next to the project and dataset when one is checked', () => {
+    const withWorkspace = { ...report(), workspace: 'staging' };
+
+    expect(toTable(withWorkspace, { colour: false })).toContain(
+      'project proj1, dataset fixture, workspace staging',
+    );
+    expect(toTable(report(), { colour: false })).not.toContain('workspace');
+  });
+
   it('shows a passing result when no rule failed', () => {
     expect(toTable(report(), { colour: false })).toContain('Passed');
   });
@@ -146,5 +155,84 @@ describe('toTable ordering and folds', () => {
 
     expect(text).toContain('125 published documents (7 drafts)');
     expect(text).toContain('1 published document');
+  });
+});
+
+describe('toTable queries section', () => {
+  it('lists the affected queries under their own heading', () => {
+    const withQueries: Report = {
+      ...report(),
+      queries: {
+        checked: 4,
+        affected: [
+          {
+            file: 'pages/about.tsx',
+            line: 12,
+            findings: [{ path: 'heading', kind: 'always-null', before: 'a string' }],
+          },
+        ],
+        skipped: [{ file: 'web/a.ts', line: 7, reason: 'x' }],
+      },
+    };
+    const text = toTable(withQueries, { colour: false });
+
+    expect(text).toContain('Queries');
+    expect(text).toContain(
+      '  Checked 4 queries. 1 reads something this change removes or changes.',
+    );
+    expect(text).toContain(
+      '  `pages/about.tsx:12`: `heading` has no type in the new schema (was a string)',
+    );
+    expect(text).toContain('  1 query could not be checked. The JSON report lists them.');
+  });
+});
+
+describe('toTable with several datasets', () => {
+  it('prints a block per dataset and names the datasets that failed', () => {
+    const first = report(['data-loss']);
+    const withDatasets: Report = {
+      ...first,
+      datasets: [
+        {
+          dataset: 'fixture',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: ['data-loss'],
+        },
+        {
+          dataset: 'staging',
+          summary: first.summary,
+          changes: first.changes,
+          validation: first.validation,
+          failures: [],
+        },
+      ],
+    };
+    const text = toTable(withDatasets, { colour: false });
+
+    expect(text).toContain('project proj1, datasets fixture, staging');
+    expect(text).toContain('Dataset fixture');
+    expect(text).toContain('Dataset staging');
+    expect(text).toContain('Failed: data-loss in fixture');
+  });
+});
+
+describe('toTable with the deployed schema as the base', () => {
+  it('names the base without a commit and says validation needs a git base', () => {
+    const text = toTable(
+      buildReport({
+        base: { ref: 'deployed schema' },
+        head: { ref: 'change', sha: 'b'.repeat(40) },
+        projectId: 'proj1',
+        dataset: 'fixture',
+        impact: [],
+        validation: { skipped: 'The validation diff needs a git base.' },
+      }),
+      { colour: false },
+    );
+
+    expect(text).toContain('deployed schema to change (bbbbbbb)');
+    expect(text).toContain('Skipped: The validation diff needs a git base.');
   });
 });

@@ -135,6 +135,29 @@ describe('validateStudio', () => {
     expect(run.markers).toHaveLength(3);
   });
 
+  it('treats exit 1 with no error markers as a failed run, not a clean one', async () => {
+    // A bad token, a missing dataset or a missing workspace exits 1 with empty stdout, the same
+    // code as "errors found". Read as a result, it would hide every problem in the head.
+    const stderr =
+      ' ›   Error: Unauthorized - Session not found. You may need to login again with \n' +
+      ' ›   sanity login.\n';
+    const { runner } = fakeRunner({ code: 1, stdout: '', stderr });
+    const { reader } = fakeReader(10);
+
+    await expect(validateStudio({ ...common, studioDir, runner, reader })).rejects.toThrow(
+      'sanity documents validate exited with code 1 and reported no errors. Error: Unauthorized - Session not found. You may need to login again with sanity login.',
+    );
+  });
+
+  it('passes the workspace to the CLI when one is given', async () => {
+    const { runner, calls } = fakeRunner({ code: 0, stdout: '', stderr: '' });
+    const { reader } = fakeReader(10);
+
+    await validateStudio({ ...common, studioDir, runner, reader, workspace: 'staging' });
+
+    expect(calls[0]?.args.slice(-2)).toEqual(['--workspace', 'staging']);
+  });
+
   it('returns no markers when the CLI exits 0 with empty output', async () => {
     const { runner } = fakeRunner({ code: 0, stdout: '', stderr: '' });
     const { reader } = fakeReader(10);

@@ -1,5 +1,6 @@
 import { describeResult, documentsPhrase } from './describe.js';
 import {
+  datasetReports,
   hasNoImpact,
   NO_FOLDS,
   rowFolds,
@@ -9,9 +10,37 @@ import {
   type Report,
 } from './model.js';
 import type { MarkerGroup } from '../validation/diff.js';
+import {
+  describeFinding,
+  QUERY_NOTE,
+  queryLabel,
+  querySummary,
+  skippedSummary,
+} from '../queries/describe.js';
+import type { QueryCheck } from '../queries/evaluate.js';
 
 /** The Action looks for this line to find and update its own comment. */
 export const COMMENT_MARKER = '<!-- sanity-schema-impact -->';
+
+/**
+ * The marker for one check. Each workspace gets its own comment, and a check against the deployed
+ * schema gets another, so two checks on the same pull request don't overwrite each other. Without
+ * either, the plain marker is used.
+ */
+export function commentMarker(options: { workspace?: string; deployed?: boolean } = {}): string {
+  const parts = ['<!-- sanity-schema-impact'];
+  if (options.workspace !== undefined) parts.push(`workspace=${options.workspace}`);
+  if (options.deployed === true) parts.push('base=deployed');
+  return `${parts.join(' ')} -->`;
+}
+
+function targetText(report: Report): string {
+  const workspace = report.workspace === undefined ? '' : `, workspace \`${report.workspace}\``;
+  const names = datasetReports(report).map((each) => `\`${each.dataset}\``);
+  const datasets =
+    names.length === 1 ? `dataset ${names.join('')}` : `datasets ${names.join(', ')}`;
+  return `project \`${report.projectId}\`, ${datasets}${workspace}`;
+}
 
 const MAX_GROUP_ROWS = 25;
 const MAX_MESSAGE_LENGTH = 160;
@@ -40,8 +69,9 @@ function truncate(text: string): string {
 
 /** Branch or commit, then its short SHA. A detached head only shows the short SHA once. */
 function refText(ref: RefInfo): string {
-  const short = ref.sha.slice(0, 7);
   const name = ref.ref.replace(/`/g, '');
+  if (ref.sha === undefined) return `\`${name}\``;
+  const short = ref.sha.slice(0, 7);
   const label = name === short ? `\`${short}\`` : `\`${name}\` (\`${short}\`)`;
   return ref.uncommitted === true ? `${label} + uncommitted changes` : label;
 }
@@ -88,6 +118,40 @@ function structureSection(report: Report): string[] {
   return lines;
 }
 
+/** Queries are named by their variable or their place, and each finding is one line in the cell. */
+function queriesSection(check: QueryCheck): string[] {
+  const lines = [escapeMarkdown(querySummary(check))];
+  if (check.affected.length > 0) {
+    lines.push(
+      '',
+      '| Query | What changes in its result |',
+      '|---|---|',
+      ...check.affected.map(
+        (query) =>
+          `| ${escapeMarkdown(queryLabel(query))} | ${query.findings.map((finding) => escapeMarkdown(describeFinding(finding))).join('<br>')} |`,
+      ),
+      '',
+      escapeMarkdown(QUERY_NOTE),
+    );
+  }
+  if (check.skipped.length > 0) {
+    lines.push(
+      '',
+      '<details>',
+      `<summary>${skippedSummary(check)}</summary>`,
+      '',
+      '| Query | Why |',
+      '|---|---|',
+      ...check.skipped.map(
+        (query) => `| ${escapeMarkdown(queryLabel(query))} | ${escapeMarkdown(query.reason)} |`,
+      ),
+      '',
+      '</details>',
+    );
+  }
+  return lines;
+}
+
 function validationSection(report: Report): string[] {
   const validation = report.validation;
   if (!('introduced' in validation)) {
@@ -118,27 +182,70 @@ function validationSection(report: Report): string[] {
   return lines;
 }
 
+function rules(failures: readonly string[]): string {
+  return failures.map((rule) => `\`${rule}\``).join(', ');
+}
+
+/** With several datasets, each dataset that failed is named with its own rules. */
 function resultLine(report: Report): string {
   if (report.failures.length === 0) return 'No rules failed.';
-  return `Failed rules: ${report.failures.map((rule) => `\`${rule}\``).join(', ')}.`;
+  if (report.datasets === undefined) return `Failed rules: ${rules(report.failures)}.`;
+  const parts = report.datasets
+    .filter((dataset) => dataset.failures.length > 0)
+    .map((dataset) => `${rules(dataset.failures)} in \`${dataset.dataset}\``);
+  return `Failed rules: ${parts.join('; ')}.`;
+}
+
+/** Structure and validation for one dataset, under headings of the given level. */
+function datasetSections(report: Report, heading: string): string[] {
+  return [
+    `${heading} Structure`,
+    '',
+    ...structureSection(report),
+    '',
+    `${heading} Validation`,
+    '',
+    ...validationSection(report),
+    '',
+  ];
 }
 
 /** The PR comment body. It holds no timestamp, so the same inputs give the same text. */
 export function toMarkdown(report: Report): string {
+  const queries =
+    report.queries === undefined ? [] : ['### Queries', '', ...queriesSection(report.queries), ''];
+  const body =
+    report.datasets === undefined
+      ? [
+          '### Structure',
+          '',
+          ...structureSection(report),
+          '',
+          ...queries,
+          '### Validation',
+          '',
+          ...validationSection(report),
+          '',
+        ]
+      : [
+          ...datasetReports(report).flatMap((each) => [
+            `### Dataset \`${each.dataset}\``,
+            '',
+            ...datasetSections(each, '####'),
+          ]),
+          ...queries,
+        ];
   const lines = [
-    COMMENT_MARKER,
+    commentMarker({
+      ...(report.workspace === undefined ? {} : { workspace: report.workspace }),
+      // A git base always has a commit. A base without one is the deployed schema.
+      deployed: report.base.sha === undefined,
+    }),
     '## Schema impact',
     '',
-    `${refText(report.base)} to ${refText(report.head)}, project \`${report.projectId}\`, dataset \`${report.dataset}\`.`,
+    `${refText(report.base)} to ${refText(report.head)}, ${targetText(report)}.`,
     '',
-    '### Structure',
-    '',
-    ...structureSection(report),
-    '',
-    '### Validation',
-    '',
-    ...validationSection(report),
-    '',
+    ...body,
     '### Result',
     '',
     resultLine(report),

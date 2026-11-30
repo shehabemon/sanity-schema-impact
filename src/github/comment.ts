@@ -61,8 +61,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+const REPORT_MARKER =
+  /^<!-- sanity-schema-impact(?: workspace=[a-z0-9][a-z0-9_-]*)?(?: base=deployed)? -->$/i;
+
+/**
+ * The marker a report carries on its first line: a workspace marker when the report is for one
+ * workspace, and the plain marker otherwise.
+ */
+export function markerOf(body: string): string {
+  const first = body.trimStart().split('\n', 1)[0]?.trimEnd() ?? '';
+  return REPORT_MARKER.test(first) ? first : COMMENT_MARKER;
+}
+
+/** True when the comment's first line is exactly the marker, so no marker can match a longer one. */
 function isMarked(comment: IssueComment, marker: string): boolean {
-  return comment.body.trimStart().startsWith(marker);
+  const first = comment.body.trimStart().split('\n', 1)[0]?.trimEnd() ?? '';
+  return first === marker;
 }
 
 /**
@@ -178,7 +192,7 @@ async function tokenLogin(call: ApiCall, apiRoot: string): Promise<string | unde
  */
 export async function upsertComment(options: UpsertOptions): Promise<UpsertResult> {
   const { token, owner, repo, number } = options;
-  const marker = options.marker ?? COMMENT_MARKER;
+  const marker = options.marker ?? markerOf(options.body);
   const fetchFn = options.fetch ?? globalThis.fetch;
   const apiRoot = (options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, '');
   const repoPath = `${apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;

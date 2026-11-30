@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { parseCliArgs } from '../../src/cli/args.js';
 
 describe('parseCliArgs', () => {
+  it('takes deployed as the base keyword, without a base name of its own', () => {
+    const parsed = parseCliArgs(['--studio', './studio', '--base', 'deployed']);
+
+    expect(parsed).toEqual({
+      kind: 'run',
+      options: {
+        base: 'deployed',
+        studio: './studio',
+        format: 'table',
+        failOn: expect.any(Array) as unknown,
+        skipValidation: false,
+      },
+    });
+  });
+
   it('uses main as the base, the table format and the default rules when only the Studio is given', () => {
     const parsed = parseCliArgs(['--studio', './studio']);
 
@@ -183,5 +198,53 @@ describe('parseCliArgs --pass-env', () => {
     expect(() =>
       parseCliArgs(['--studio', 'apps/sanity', '--pass-env', 'SANITY_AUTH_TOKEN']),
     ).toThrow('--pass-env only takes variable names that start with SANITY_STUDIO_');
+  });
+});
+
+describe('parseCliArgs --workspace', () => {
+  it('reads the workspace name', () => {
+    const parsed = parseCliArgs(['--studio', 'studio', '--workspace', 'staging-eu_2']);
+
+    expect(parsed).toMatchObject({ kind: 'run', options: { workspace: 'staging-eu_2' } });
+  });
+
+  it('leaves the workspace out when the flag is not given', () => {
+    const parsed = parseCliArgs(['--studio', 'studio']);
+
+    expect(parsed.kind === 'run' && 'workspace' in parsed.options).toBe(false);
+  });
+
+  it.each(['', '_staging', '-staging', 'two words', 'prod/eu', 'staging -->'])(
+    'refuses %j, which Sanity would refuse as a workspace name',
+    (name) => {
+      expect(() => parseCliArgs(['--studio', 'studio', `--workspace=${name}`])).toThrow(
+        '--workspace needs a Sanity workspace name: letters, digits, - and _, not starting with - or _.',
+      );
+    },
+  );
+});
+
+describe('parseCliArgs --queries', () => {
+  it('reads a comma-separated list of folders, without blanks or repeats', () => {
+    const parsed = parseCliArgs([
+      '--studio',
+      'studio',
+      '--queries',
+      'apps/web, apps/admin,,apps/web',
+    ]);
+
+    expect(parsed).toMatchObject({ kind: 'run', options: { queries: ['apps/web', 'apps/admin'] } });
+  });
+
+  it('leaves the folders out when the flag is not given', () => {
+    const parsed = parseCliArgs(['--studio', 'studio']);
+
+    expect(parsed.kind === 'run' && 'queries' in parsed.options).toBe(false);
+  });
+
+  it('refuses a value with no folder in it', () => {
+    expect(() => parseCliArgs(['--studio', 'studio', '--queries', ' , '])).toThrow(
+      '--queries needs at least one folder.',
+    );
   });
 });

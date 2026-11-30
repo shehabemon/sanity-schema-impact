@@ -1,5 +1,12 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  convertDescriptor,
+  createDeployedApi,
+  readDeployedDescriptor,
+  type DeployedTarget,
+} from '../adapters/deployed-schema.js';
 import { redact, runCommand, type CommandRunner } from '../adapters/process.js';
 import {
   createSanityReader,
@@ -15,11 +22,12 @@ import {
 } from '../github/comment.js';
 import { planScaffolds } from '../migrate/scaffold.js';
 import { writeScaffolds } from '../migrate/write.js';
-import { runPipeline } from '../pipeline.js';
+import { DEPLOYED_KEYWORD, runPipeline, type DeployedBase } from '../pipeline.js';
 import { describeResult } from '../report/describe.js';
 import { toJson } from '../report/json.js';
 import { toMarkdown } from '../report/markdown.js';
-import { NO_FOLDS, type Report } from '../report/model.js';
+import { datasetReports, NO_FOLDS, type Report } from '../report/model.js';
+import type { ImpactResult } from '../impact/run.js';
 import { toTable } from '../report/table.js';
 import { resolvePassEnv } from '../studio-env.js';
 import { VERSION } from '../version.js';
@@ -36,6 +44,10 @@ export interface RunDeps {
   readonly createReader: (options: SanityReaderOptions) => SanityReader;
   readonly signals: SignalSource;
   readonly fetch: FetchLike;
+  /** Reads the descriptor of the schema bound to the dataset. */
+  readonly readDescriptor: (target: DeployedTarget) => Promise<unknown>;
+  /** The built converter, `deployed-convert.js`, which sits next to this file once built. */
+  readonly converterPath: string;
 }
 
 export function defaultDeps(): RunDeps {
@@ -48,6 +60,8 @@ export function defaultDeps(): RunDeps {
     createReader: createSanityReader,
     signals: process,
     fetch: globalThis.fetch,
+    readDescriptor: (target) => readDeployedDescriptor(createDeployedApi(target.token), target),
+    converterPath: fileURLToPath(new URL('./deployed-convert.js', import.meta.url)),
   };
 }
 
@@ -58,7 +72,7 @@ Usage: sanity-schema-impact --studio <dir> [options]
 
 Options:
   --studio <dir>        Studio directory in this repository (required)
-  --base <ref>          Git ref to compare with (default: main)
+  --base <ref>          Git ref to compare with, or "deployed" for the schema deployed to the dataset (default: main)
   --base-name <name>    Name shown for the base in the report (default: --base)
   --head-name <name>    Name shown for the head in the report (default: the checked-out branch)
   --head-sha <sha>      Full commit SHA shown for the head (default: the checked-out commit)
@@ -66,7 +80,9 @@ Options:
   --fail-on <rules>     Comma-separated rules that make the exit code 1 (default: data-loss,newly-required,validation-error)
   --skip-validation     Skip the validation diff
   --project <id>        Sanity project ID (default: SANITY_STUDIO_PROJECT_ID)
-  --dataset <name>      Dataset name (default: SANITY_STUDIO_DATASET)
+  --dataset <names>     Dataset, or comma-separated datasets to check in one run (default: SANITY_STUDIO_DATASET)
+  --workspace <name>    Studio workspace to check, for a Studio with more than one
+  --queries <dirs>      Comma-separated app folders whose GROQ queries are checked against the change
   --migrations          Write migration scaffolds to <studio>/migrations
   --migrations-dir <dir> Write migration scaffolds to <dir> (turns --migrations on)
   --pass-env <names>    Comma-separated SANITY_STUDIO_* variables passed to the Studio's Sanity processes
@@ -113,7 +129,8 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
 
   const { options } = parsed;
   const projectId = options.project ?? deps.env['SANITY_STUDIO_PROJECT_ID'] ?? '';
-  const dataset = options.dataset ?? deps.env['SANITY_STUDIO_DATASET'] ?? '';
+  const datasets = splitList(options.dataset ?? deps.env['SANITY_STUDIO_DATASET'] ?? '');
+  const dataset = datasets[0] ?? '';
   const token = deps.env['SANITY_AUTH_TOKEN'] ?? '';
   if (projectId.trim() === '') {
     deps.stderr.write('Set --project or SANITY_STUDIO_PROJECT_ID.\n');
@@ -125,6 +142,13 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
   }
   if (token.trim() === '') {
     deps.stderr.write('SANITY_AUTH_TOKEN is not set. Use a Viewer token.\n');
+    return 2;
+  }
+  const deployed = options.base === DEPLOYED_KEYWORD;
+  if (deployed && datasets.length > 1) {
+    deps.stderr.write(
+      `--base ${DEPLOYED_KEYWORD} checks one dataset at a time, because each dataset can have its own schema binding. Run one check per dataset.\n`,
+    );
     return 2;
   }
 
@@ -144,18 +168,57 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
     return 2;
   }
 
+  const queryDirs: string[] = [];
+  for (const folder of options.queries ?? []) {
+    try {
+      queryDirs.push(await realpath(resolve(deps.cwd, folder)));
+    } catch {
+      deps.stderr.write(`No folder at ${folder} to look for queries in.\n`);
+      return 2;
+    }
+  }
+
+  const base: string | DeployedBase = deployed
+    ? {
+        kind: 'deployed',
+        load: async (workDir) =>
+          convertDescriptor({
+            studioDir,
+            descriptor: await deps.readDescriptor({ projectId, dataset, token }),
+            workDir,
+            runner: deps.runner,
+            converterPath: deps.converterPath,
+          }),
+      }
+    : options.base;
+
   const cleanup = createCleanup();
   cleanOnSignal(cleanup, deps.signals);
   try {
     const report = await runPipeline({
       studioDir,
-      base: options.base,
+      base,
       projectId,
       dataset,
       token,
       failOn: options.failOn,
       skipValidation: options.skipValidation,
       passEnv,
+      ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+      ...(queryDirs.length === 0 ? {} : { queryDirs }),
+      ...(datasets.length > 1
+        ? {
+            otherDatasets: datasets.slice(1).map((other) => ({
+              dataset: other,
+              reader: deps.createReader({
+                projectId,
+                dataset: other,
+                token,
+                apiVersion: API_VERSION,
+              }),
+            })),
+          }
+        : {}),
       display: {
         ...(options.baseName === undefined ? {} : { base: options.baseName }),
         ...(options.headName === undefined ? {} : { head: options.headName }),
@@ -246,8 +309,39 @@ async function runComment(file: string, deps: RunDeps): Promise<number> {
 }
 
 /** Writes the migration scaffolds. Progress goes to stderr, so stdout stays the report. */
+/** A comma-separated value as a list, without blanks or repeats. */
+function splitList(value: string): string[] {
+  const items = value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  return [...new Set(items)];
+}
+
+function documentTotal(result: ImpactResult): number {
+  return 'published' in result ? result.published + result.drafts + result.versions : 0;
+}
+
+/**
+ * Each change once, with the counts of the dataset where it touches the most documents, so a
+ * migration is written when any checked dataset needs it.
+ */
+function widestResults(report: Report): ImpactResult[] {
+  const byChange = new Map<string, ImpactResult>();
+  for (const each of datasetReports(report)) {
+    for (const result of each.changes) {
+      const key = JSON.stringify(result.change);
+      const seen = byChange.get(key);
+      if (seen === undefined || documentTotal(result) > documentTotal(seen)) {
+        byChange.set(key, result);
+      }
+    }
+  }
+  return [...byChange.values()];
+}
+
 async function reportScaffolds(report: Report, root: string, deps: RunDeps): Promise<void> {
-  const plan = planScaffolds(report.changes);
+  const plan = planScaffolds(widestResults(report));
   const summary = await writeScaffolds(plan.scaffolds, root);
   for (const slug of summary.existing) {
     deps.stderr.write(`Skipped ${slug}: ${join(root, slug)} already exists.\n`);

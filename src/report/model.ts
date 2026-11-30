@@ -1,4 +1,5 @@
 import type { Change } from '../diff/types.js';
+import type { QueryCheck } from '../queries/evaluate.js';
 import type { ImpactResult } from '../impact/run.js';
 import type { MarkerGroup } from '../validation/diff.js';
 
@@ -15,7 +16,8 @@ const V3_UNKNOWN_FIELD = /^Field '([^']+)' does not exist on type '[^']+'$/;
 
 export interface RefInfo {
   readonly ref: string;
-  readonly sha: string;
+  /** Absent for the deployed schema, which has no commit. */
+  readonly sha?: string;
   /** Set on the head when the Studio has uncommitted changes. */
   readonly uncommitted?: boolean;
 }
@@ -29,8 +31,12 @@ export interface ReportInput {
   readonly head: RefInfo;
   readonly projectId: string;
   readonly dataset: string;
+  /** Set when a Studio workspace was named. */
+  readonly workspace?: string;
   readonly impact: readonly ImpactResult[];
   readonly validation: ValidationSection;
+  /** Set when app folders were given to look for GROQ queries in. */
+  readonly queries?: QueryCheck;
 }
 
 export interface ReportSummary {
@@ -48,11 +54,36 @@ export interface Report {
   readonly head: RefInfo;
   readonly projectId: string;
   readonly dataset: string;
+  /** Set when a Studio workspace was named. */
+  readonly workspace?: string;
   readonly summary: ReportSummary;
   readonly changes: readonly ImpactResult[];
   readonly validation: ValidationSection;
-  /** Names of the rules that matched, filled in after evaluation. */
+  /** Set when app folders were given to look for GROQ queries in. */
+  readonly queries?: QueryCheck;
+  /** Names of the rules that matched, filled in after evaluation. With more datasets, any of them. */
   readonly failures: readonly string[];
+  /**
+   * Set when more than one dataset was checked: every dataset, the first one first, each with its
+   * own counts, validation and rules. The fields above repeat the first one.
+   */
+  readonly datasets?: readonly DatasetReport[];
+}
+
+/** The part of a report that depends on the dataset. */
+export interface DatasetReport {
+  readonly dataset: string;
+  readonly summary: ReportSummary;
+  readonly changes: readonly ImpactResult[];
+  readonly validation: ValidationSection;
+  readonly failures: readonly string[];
+}
+
+/** Every dataset as a report of its own, the first one first. */
+export function datasetReports(report: Report): Report[] {
+  const { datasets, ...shared } = report;
+  if (datasets === undefined) return [report];
+  return datasets.map((dataset) => ({ ...shared, ...dataset }));
 }
 
 /** A validation group that repeats a fact a structural row already states. */
@@ -265,8 +296,10 @@ export function buildReport(input: ReportInput): Report {
     head: input.head,
     projectId: input.projectId,
     dataset: input.dataset,
+    ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
     changes,
     validation: input.validation,
+    ...(input.queries === undefined ? {} : { queries: input.queries }),
     failures: [],
   };
   const withSummary = {

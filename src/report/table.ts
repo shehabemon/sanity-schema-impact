@@ -1,5 +1,7 @@
 import { describeResult, documentsPhrase } from './describe.js';
+import { describeFinding, queryLabel, querySummary, skippedSummary } from '../queries/describe.js';
 import {
+  datasetReports,
   hasNoImpact,
   NO_FOLDS,
   rowFolds,
@@ -38,68 +40,103 @@ function columns(rows: string[][]): string[] {
 }
 
 function refLine(ref: RefInfo): string {
-  const label = `${ref.ref} (${ref.sha.slice(0, 7)})`;
+  const label = ref.sha === undefined ? ref.ref : `${ref.ref} (${ref.sha.slice(0, 7)})`;
   return ref.uncommitted === true ? `${label} + uncommitted changes` : label;
+}
+
+function structureLines(report: Report): string[] {
+  if (report.changes.length === 0) return ['  No schema changes found.'];
+  // Rows with documents, or with something the Studio flags, come first. Each part keeps its order.
+  const folds = rowFolds(report);
+  const rows = report.changes.map((result, index) => ({
+    result,
+    fold: folds.get(index) ?? NO_FOLDS,
+  }));
+  const ordered = [
+    ...rows.filter(({ result, fold }) => !hasNoImpact(result, fold)),
+    ...rows.filter(({ result, fold }) => hasNoImpact(result, fold)),
+  ];
+  return ordered.map(({ result, fold }) => `  ${describeResult(result, fold)}`);
+}
+
+function validationLines(report: Report): string[] {
+  if (!('introduced' in report.validation)) return [`  Skipped: ${report.validation.skipped}`];
+  const lines: string[] = [];
+  const groups = visibleGroups(report);
+  if (groups.length === 0) {
+    lines.push('  No new validation problems.');
+  } else {
+    const rows = [
+      ['Level', 'Type', 'Path', 'Rule', 'Documents'],
+      ...groups.map((group) => [
+        group.level,
+        group.documentType,
+        group.pathPattern,
+        ruleLabel(group.code, group.message),
+        documentsPhrase(group),
+      ]),
+    ];
+    lines.push(...columns(rows).map((line) => `  ${line}`));
+  }
+  if (report.validation.resolvedCount > 0) {
+    const n = report.validation.resolvedCount;
+    lines.push(`  ${String(n)} ${n === 1 ? 'problem' : 'problems'} fixed by this change`);
+  }
+  return lines;
+}
+
+function queryLines(report: Report): string[] {
+  const check = report.queries;
+  if (check === undefined) return [];
+  const lines = ['', 'Queries', `  ${querySummary(check)}`];
+  for (const query of check.affected) {
+    for (const finding of query.findings) {
+      lines.push(`  ${queryLabel(query)}: ${describeFinding(finding)}`);
+    }
+  }
+  if (check.skipped.length > 0) {
+    lines.push(`  ${skippedSummary(check)}. The JSON report lists them.`);
+  }
+  return lines;
+}
+
+function resultText(report: Report): string {
+  if (report.datasets === undefined) return `Failed: ${report.failures.join(', ')}`;
+  const parts = report.datasets
+    .filter((dataset) => dataset.failures.length > 0)
+    .map((dataset) => `${dataset.failures.join(', ')} in ${dataset.dataset}`);
+  return `Failed: ${parts.join('; ')}`;
 }
 
 /** A plain-text summary for a terminal. Colour is only added when the caller asks for it. */
 export function toTable(report: Report, options: TableOptions): string {
+  const each = datasetReports(report);
+  const datasets =
+    each.length === 1
+      ? `dataset ${report.dataset}`
+      : `datasets ${each.map((one) => one.dataset).join(', ')}`;
+  const workspace = report.workspace === undefined ? '' : `, workspace ${report.workspace}`;
   const lines: string[] = [
     `${refLine(report.base)} to ${refLine(report.head)}`,
-    `project ${report.projectId}, dataset ${report.dataset}`,
-    '',
-    'Structure',
+    `project ${report.projectId}, ${datasets}${workspace}`,
   ];
 
-  if (report.changes.length === 0) {
-    lines.push('  No schema changes found.');
+  if (report.datasets === undefined) {
+    lines.push('', 'Structure', ...structureLines(report), ...queryLines(report));
+    lines.push('', 'Validation', ...validationLines(report));
   } else {
-    // Rows with documents, or with something the Studio flags, come first. Each part keeps its order.
-    const folds = rowFolds(report);
-    const rows = report.changes.map((result, index) => ({
-      result,
-      fold: folds.get(index) ?? NO_FOLDS,
-    }));
-    const ordered = [
-      ...rows.filter(({ result, fold }) => !hasNoImpact(result, fold)),
-      ...rows.filter(({ result, fold }) => hasNoImpact(result, fold)),
-    ];
-    for (const { result, fold } of ordered) {
-      lines.push(`  ${describeResult(result, fold)}`);
+    for (const one of each) {
+      lines.push('', `Dataset ${one.dataset}`, '', 'Structure', ...structureLines(one));
+      lines.push('', 'Validation', ...validationLines(one));
     }
-  }
-
-  lines.push('', 'Validation');
-  if (!('introduced' in report.validation)) {
-    lines.push(`  Skipped: ${report.validation.skipped}`);
-  } else {
-    const groups = visibleGroups(report);
-    if (groups.length === 0) {
-      lines.push('  No new validation problems.');
-    } else {
-      const rows = [
-        ['Level', 'Type', 'Path', 'Rule', 'Documents'],
-        ...groups.map((group) => [
-          group.level,
-          group.documentType,
-          group.pathPattern,
-          ruleLabel(group.code, group.message),
-          documentsPhrase(group),
-        ]),
-      ];
-      lines.push(...columns(rows).map((line) => `  ${line}`));
-    }
-    if (report.validation.resolvedCount > 0) {
-      const n = report.validation.resolvedCount;
-      lines.push(`  ${String(n)} ${n === 1 ? 'problem' : 'problems'} fixed by this change`);
-    }
+    lines.push(...queryLines(report));
   }
 
   lines.push('');
   if (report.failures.length === 0) {
     lines.push(paint('Passed', GREEN, options.colour));
   } else {
-    lines.push(paint(`Failed: ${report.failures.join(', ')}`, RED, options.colour));
+    lines.push(paint(resultText(report), RED, options.colour));
   }
   return `${lines.join('\n')}\n`;
 }

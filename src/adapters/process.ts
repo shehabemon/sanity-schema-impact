@@ -25,6 +25,15 @@ export function redact(text: string, secrets: readonly string[]): string {
   return ordered.reduce((out, secret) => out.split(secret).join('[redacted]'), text);
 }
 
+/** The environment a child gets: PATH and HOME, plus the given values. Nothing else is inherited. */
+export function scrubbedEnv(extra: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return {
+    PATH: process.env['PATH'] ?? '',
+    HOME: process.env['HOME'] ?? '',
+    ...extra,
+  };
+}
+
 /**
  * Runs a command without a shell. Resolves with the exit code and both streams. Rejects if the
  * command can't start, is killed by a signal, or runs past `timeoutMs` (the child is killed).
