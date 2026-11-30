@@ -141,6 +141,7 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - The tool is read-only. It never writes to a dataset, and migration scaffolds are files that you review and run yourself.
 - The token is read from `SANITY_AUTH_TOKEN` and is never printed in a report or a log.
 - npm releases are published from CI with [provenance](https://docs.npmjs.com/generating-provenance-statements), so you can check that a version was built from this repository: `npm audit signatures`.
+- Each npm version includes an `npm-shrinkwrap.json`, so every install of that version gets the same runtime dependencies.
 
 ## Limitations
 

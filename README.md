@@ -92,7 +92,7 @@ It compares against `main` by default (`--base <branch>` to change it) and print
 - **Forks are skipped.** Pull requests from forks get no secrets, so the check skips with a warning and passes.
 - **Verifiable releases.** npm versions are published from CI with provenance, linked to the commit they were built from.
 
-Custom validators in your Studio run during the check, with the token in their environment. The [security notes](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#security) explain why a dedicated Viewer token makes that safe.
+Custom validators in your Studio run during the check, with the token in their environment. The [security notes](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#security) explain why a dedicated Viewer token makes that safe. To report a security issue, see the [security policy](https://github.com/shehabemon/sanity-schema-impact/blob/main/SECURITY.md).
 
 ## Requirements
 
