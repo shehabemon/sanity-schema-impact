@@ -783,3 +783,9 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** The binding belongs to one dataset, so each dataset can have a different schema. The pipeline loads one base per run.
 - **Choice:** `--base deployed` with a list of datasets exits 2 before reading anything. Run one check per dataset. The binding is per dataset, so `--workspace` chooses only the head's schema, and the check doesn't confirm that the binding belongs to that workspace.
 - **Trade-off:** A pull request that checks production and staging against their bindings needs one Action step per dataset.
+
+## 131. A deployed-base comment has its own marker
+
+- **Context:** The comment is found by its first line. A `base: deployed` step and a git-base step for the same workspace would write the same marker, so each would overwrite the other's comment.
+- **Choice:** When the base is the deployed schema, the marker gets `base=deployed`, for example `<!-- sanity-schema-impact workspace=staging base=deployed -->`. Git-base markers are unchanged, so existing comments are still found and updated. The matcher now compares the whole first line, so a marker can't match a longer one, and it accepts both forms.
+- **Trade-off:** A deployed-base comment and a git-base comment for the same workspace sit side by side on a pull request. That's two comments where one would be ambiguous.
