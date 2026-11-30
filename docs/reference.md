@@ -112,14 +112,20 @@ The Studio processes get the first dataset in `SANITY_STUDIO_DATASET`, so a Stud
 
 ### The deployed schema
 
-`--base deployed` (Action input `base: deployed`) compares the head with the schema bound to the dataset, not with a git ref. The check reads the dataset's schema binding, then the descriptor it names, with the Viewer token. The descriptor is converted by the Studio's own Sanity in a child process that gets no token. The base is called "deployed schema" in the report, unless `--base-name` says otherwise.
+`--base deployed` (Action input `base: deployed`) compares the head with the schema deployed to the dataset, not with a git ref. Both reads use the Viewer token:
 
-- The binding belongs to a dataset, not a workspace. `--workspace` still chooses the head's schema, but the check doesn't confirm that the dataset's binding is that workspace's schema. Point the check at a dataset bound to that workspace.
-- One dataset per run, because each dataset can have its own binding. `--dataset production,staging` is refused, so run one check per dataset.
+1. The dataset's schema binding, if it has one (set up through Blueprints or Sanity's schema API), and the descriptor it names.
+2. Otherwise, the schema the Studio deployed for the workspace: the `_.schemas.<workspace>` document that `sanity deploy` and `sanity schemas deploy` write. The workspace is `default`, or the one named with `--workspace`.
+
+The deployed schema is converted by the Studio's own Sanity in a child process that gets no token. The base is called "deployed schema" in the report, unless `--base-name` says otherwise.
+
+- With a binding, `--workspace` still chooses the head's schema, but the check doesn't confirm that the binding is that workspace's schema. A binding belongs to a dataset, not a workspace.
+- One dataset per run, because each dataset can have its own deployed schema. `--dataset production,staging` is refused, so run one check per dataset.
 - There is no validation diff, because a deployed schema has no code to validate documents with. The report says so. Changes to validation rules aren't compared.
 - A git ref named `deployed` makes the keyword ambiguous, so the run stops until the ref is renamed or deleted.
 - The Studio needs Sanity 4.5.0 or newer, and its dependencies installed, as with the other checks.
-- A dataset with no binding stops the run with exit 2 and says so. The check doesn't read a schema that only has a stored deployment and no binding, because the stored-schema endpoints need deploy grants that a Viewer token doesn't have.
+- A dataset with neither a binding nor a deployed schema for the workspace stops the run with exit 2 and says how to deploy one. Tagged schemas (`sanity schemas deploy --tag`) aren't read.
+- A schema read through a binding loses the inline types of portable text blocks, because of the format Sanity stores it in. A schema deployed from the Studio keeps them.
 
 ### Studios with several workspaces
 
