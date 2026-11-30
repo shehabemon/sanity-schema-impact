@@ -813,3 +813,9 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** A team that blocks on `data-loss` still removes fields on purpose. The only way through was to change `fail-on` for everyone or to merge past a red check.
 - **Choice:** Action input `allow-label` (CLI `--accepted-label`). When the pull request has that label, the check passes, and the report still lists the failed rules and says which label accepted them. The Action reads the labels from the event payload with Node, so no expression ends up inside the script. The workflow has to run on `labeled` and `unlabeled` too, or adding the label changes nothing until the next push.
 - **Trade-off:** Anyone who can label pull requests (triage access) can accept a change. Teams that want a stricter gate can leave the input empty and use branch protection's required reviews instead. Each label change starts a new run, which is about a minute of CI.
+
+## 136. A Studio at the repository root is allowed
+
+- **Context:** The README told users to write `studio: .` when `sanity.config.ts` sits at the repository root, but the pipeline refused an empty path relative to the root with "The Studio directory must be inside the repository". The check was written for paths outside the repository and caught the root by accident.
+- **Choice:** Only paths that leave the repository are refused. The base Studio is then the worktree's root, and the `node_modules` and `.env` links work the same way. A test runs the pipeline on a root Studio, and a live run against the fixture dataset gave the expected counts.
+- **Trade-off:** None found. The base worktree lives in a temporary folder outside the repository, so a root Studio can't pick it up as part of its own tree.

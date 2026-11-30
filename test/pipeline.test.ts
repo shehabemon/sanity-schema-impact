@@ -146,6 +146,31 @@ describe('runPipeline', () => {
     expect(await readFile(join(studio, 'node_modules', '.bin', 'sanity'), 'utf8')).toBe('');
   });
 
+  it('checks a Studio at the repository root', async () => {
+    const saved = { repo, studio };
+    try {
+      repo = join(scratch, 'root-repo');
+      await mkdir(join(repo, 'node_modules', '.bin'), { recursive: true });
+      await writeFile(join(repo, 'node_modules', '.bin', 'sanity'), '');
+      await writeFile(join(repo, 'sanity.config.ts'), 'export default {};\n');
+      git(['init', '-q', '-b', 'main', repo]);
+      git(['add', 'sanity.config.ts']);
+      git(['commit', '-q', '-m', 'studio']);
+      git(['update-ref', 'refs/remotes/origin/main', 'main']);
+      repo = await realpath(repo);
+      studio = repo;
+
+      const cleanup = createCleanup();
+      const report = await runPipeline(options(cleanup, { skipValidation: true }));
+      await cleanup.run();
+
+      expect(report.failures).toEqual(['data-loss']);
+      expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);
+    } finally {
+      ({ repo, studio } = saved);
+    }
+  });
+
   it('shows the names it is given, and still compares against the remote branch', async () => {
     const cleanup = createCleanup();
     const report = await runPipeline({

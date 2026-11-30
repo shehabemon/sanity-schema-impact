@@ -106,8 +106,9 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
   const base = options.base;
 
   const root = await repoRoot(git);
+  // An empty path is a Studio at the repository root, which is fine.
   const studioPath = relative(root, headStudio);
-  if (studioPath === '' || studioPath.startsWith('..') || isAbsolute(studioPath)) {
+  if (studioPath.startsWith('..') || isAbsolute(studioPath)) {
     throw new Error('The Studio directory must be inside the repository.');
   }
 
@@ -156,7 +157,9 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
 
     const baseStudio = join(worktree, studioPath);
     if (!(await pathExists(baseStudio))) {
-      throw new Error(`No Studio at ${studioPath} in ${base}.`);
+      throw new Error(
+        `No Studio at ${studioPath === '' ? 'the repository root' : studioPath} in ${base}.`,
+      );
     }
     await linkUntracked({ headStudio, root, worktree, cleanup });
     sides = {
