@@ -31,3 +31,32 @@ export function extractFromDescriptor(descriptor: unknown, tools: SchemaTools): 
   const schema = tools.createSchemaFromManifestTypes(definition);
   return tools.extractSchema(schema, { enforceRequiredFields: true });
 }
+
+/**
+ * The extract of a deployed schema in either stored format. A manifest is what `sanity schemas
+ * deploy` stores in `_.schemas.<workspace>`, and it compiles as it is. A descriptor is what a
+ * schema binding names, and it is converted to a manifest first.
+ */
+export function extractFromDeployed(input: unknown, tools: SchemaTools): unknown {
+  if (typeof input === 'object' && input !== null) {
+    const value = input as {
+      kind?: unknown;
+      descriptor?: unknown;
+      workspace?: unknown;
+      types?: unknown;
+    };
+    if (value.kind === 'descriptor') return extractFromDescriptor(value.descriptor, tools);
+    if (
+      value.kind === 'manifest' &&
+      typeof value.workspace === 'string' &&
+      Array.isArray(value.types)
+    ) {
+      const schema = tools.createSchemaFromManifestTypes({
+        name: value.workspace,
+        types: value.types,
+      });
+      return tools.extractSchema(schema, { enforceRequiredFields: true });
+    }
+  }
+  throw new Error('The deployed schema has an unknown format.');
+}

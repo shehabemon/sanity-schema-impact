@@ -9,14 +9,32 @@ import { runCommand } from '../../src/adapters/process.js';
 const childScript = fileURLToPath(new URL('../../src/deployed/convert-child.ts', import.meta.url));
 const tsxLoader = createRequire(import.meta.url).resolve('tsx/esm');
 const fixtureStudio = fileURLToPath(new URL('../../fixtures/studio', import.meta.url));
-const descriptorPath = fileURLToPath(
-  new URL('../fixtures/descriptors/fixture-studio.json', import.meta.url),
-);
+const fixtureFile = (path: string): URL => new URL(`../fixtures/${path}`, import.meta.url);
 
 let scratch: string;
+let descriptorPath: string;
+let manifestPath: string;
+
+/** Writes the child's input: the deployed schema, tagged with its format. */
+async function input(name: string, schema: unknown): Promise<string> {
+  const path = join(scratch, name);
+  await writeFile(path, JSON.stringify(schema));
+  return path;
+}
 
 beforeAll(async () => {
   scratch = await mkdtemp(join(tmpdir(), 'convert-child-'));
+  const read = async (path: string): Promise<unknown> =>
+    JSON.parse(await readFile(fixtureFile(path), 'utf8')) as unknown;
+  descriptorPath = await input('descriptor.json', {
+    kind: 'descriptor',
+    descriptor: await read('descriptors/fixture-studio.json'),
+  });
+  manifestPath = await input('manifest.json', {
+    kind: 'manifest',
+    workspace: 'default',
+    types: await read('manifests/fixture-studio.json'),
+  });
 });
 
 afterAll(async () => {
@@ -44,6 +62,19 @@ describe('convert-child', () => {
     expect(result.code).toBe(0);
     const extract = JSON.parse(await readFile(output, 'utf8')) as Array<{ name?: string }>;
     expect(extract.map((entry) => entry.name)).toContain('post');
+  });
+
+  it("writes the Studio's own extract for a stored manifest", async () => {
+    const output = join(scratch, 'manifest-extract.json');
+
+    const result = await convert(fixtureStudio, manifestPath, output);
+
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+    const studioExtract = JSON.parse(
+      await readFile(join(fixtureStudio, 'schema.json'), 'utf8'),
+    ) as unknown;
+    expect(JSON.parse(await readFile(output, 'utf8'))).toEqual(studioExtract);
   });
 
   it('exits 3 and names the version when the Studio predates the schema functions', async () => {
