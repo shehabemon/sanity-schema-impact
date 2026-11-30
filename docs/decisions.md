@@ -669,3 +669,15 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** Entry 65 matched the comment by its marker alone. On a public repository anyone can comment, so a stranger who posts the marker first would get the report written into their comment, or make the run fail editing it. The security audit flagged it.
 - **Choice:** A marked comment is reused only when its author is a bot, or is the user behind the token. The Actions token and GitHub App tokens post as bots. A personal token posts as its user, whose login comes from `GET /user`. That call only happens when a marked comment came from a non-bot, so the usual run makes no extra request. When GitHub refuses `/user`, which it does for App tokens, only bot comments count. This replaces the trade-off in entry 65.
 - **Trade-off:** Another GitHub App on the repository could still post the marker, but only apps the owner installed can comment as a bot. A personal token whose `/user` lookup fails posts a new comment instead of updating its old one.
+
+## 112. The published package carries an `npm-shrinkwrap.json`
+
+- **Context:** The Action installs the CLI at an exact version, but `@sanity/client` was `^8.17.0`, so each run resolved its newest 8.x and the seven packages under it. Those run in a process that has the user's Sanity token.
+- **Choice:** The release job makes an `npm-shrinkwrap.json` from `package.json` without `devDependencies`, in an empty folder, and adds it to the package. npm installs a CLI's shrinkwrap as written, so every install of a version gets the same eight packages. The file isn't committed. The repository keeps its pnpm lockfile, and `.gitignore` lists the shrinkwrap so a local pack can't add it by mistake. A local test showed npm ignores a shrinkwrap in a local tarball, because the registry flag that turns it on is only set at publish, so the first prerelease checks it on the registry.
+- **Trade-off:** A fix in a dependency reaches users only through a new release. Dependabot alerts on the repository say when one is due.
+
+## 113. Actions are pinned by commit SHA, and publishing is its own job
+
+- **Context:** The release job installed every dev dependency and ran `pnpm/action-setup`, a third-party action pinned by tag, in the same job that could get an npm publish token. A moved tag or a bad dependency could have published under my name.
+- **Choice:** Every action in the workflows and in `action.yml` is pinned by commit SHA, with the version in a comment. `release.yml` has two jobs. `build` installs, runs the checks, packs, and checks the tarball's contents. `publish` gets `id-token: write`, downloads the tarball and runs `npm publish` on it, with no install, no checkout and only GitHub's own actions. The file name stays the same, so npm's trusted-publisher setting still matches.
+- **Trade-off:** Updating an action means looking up its SHA, which a Dependabot config for Actions can do later. The tarball check is a short list of files, not a full comparison.
