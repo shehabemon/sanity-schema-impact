@@ -94,6 +94,18 @@ To skip pull requests that don't touch the Studio, add a `paths` filter under `p
 
 By default the check fails when a change leaves data behind, adds a required field to documents that lack it, or introduces validation errors. To get the comment without a failing check, add `fail-on: none` under `with:`.
 
+## Check the queries in your app
+
+If the same repository holds the site that reads the content, add its folder under `with:`:
+
+```yaml
+with:
+  studio: studio
+  queries: apps/web
+```
+
+The check then finds the GROQ queries in that folder, types each one against the old and the new schema, and lists the ones that read a removed field, a deleted type or a field whose type changed, with the file and line. It finds `groq` tagged templates, `defineQuery` calls and plain strings that start with `*[`, and fills in fragments from constants, imports and `@/` paths. Your app's code is only read, never run.
+
 ## Run it locally
 
 From the branch with your schema change:
@@ -122,6 +134,7 @@ Custom validators in your Studio run during the check, with the token in their e
 ## Documentation
 
 - [Configuration reference](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md): every Action input and CLI option, fail rules and exit codes
+- [Query check](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#query-check): what it finds in your app, what it reports, and what it skips
 - [Migration scaffolds](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#migration-scaffolds): generate `unset` and rename migrations for the changes it finds
 - [Limitations](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#limitations): what the schema extract can and can't see
 - [Contributing](https://github.com/shehabemon/sanity-schema-impact/blob/main/CONTRIBUTING.md)

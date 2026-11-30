@@ -4,6 +4,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 
 - [GitHub Action](#github-action)
 - [CLI](#cli)
+- [Query check](#query-check)
 - [Migration scaffolds](#migration-scaffolds)
 - [Token setup](#token-setup)
 - [Security](#security)
@@ -13,17 +14,18 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 
 ### Inputs
 
-| Input             | Default               | Meaning                                                                                                     |
-| ----------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `studio`          | required              | Studio directory inside the repository.                                                                     |
-| `base`            | `''`                  | Branch to compare with. Empty means the pull request's base branch, or `main` outside pull requests.        |
-| `fail-on`         | `''`                  | Rules that fail the step, as in the CLI. Empty uses the CLI defaults. `none` makes the check report-only.   |
-| `skip-validation` | `false`               | Skip the validation diff.                                                                                   |
-| `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.  |
-| `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused. |
-| `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.       |
-| `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                   |
-| `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                        |
+| Input             | Default               | Meaning                                                                                                         |
+| ----------------- | --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `studio`          | required              | Studio directory inside the repository.                                                                         |
+| `base`            | `''`                  | Branch to compare with. Empty means the pull request's base branch, or `main` outside pull requests.            |
+| `fail-on`         | `''`                  | Rules that fail the step, as in the CLI. Empty uses the CLI defaults. `none` makes the check report-only.       |
+| `skip-validation` | `false`               | Skip the validation diff.                                                                                       |
+| `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.      |
+| `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.     |
+| `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.           |
+| `queries`         | `''`                  | Comma-separated app folders whose GROQ queries are checked, as in `--queries`. See [Query check](#query-check). |
+| `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                       |
+| `github-token`    | `${{ github.token }}` | Token for the comment. Needs `pull-requests: write`.                                                            |
 
 ### Environment
 
@@ -74,23 +76,24 @@ Requirements: Node 22.12 or newer, Sanity 3.33 or newer in the Studio (the first
 
 It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `--project` and `--dataset` or from `SANITY_STUDIO_PROJECT_ID` and `SANITY_STUDIO_DATASET`. Locally, Node's `--env-file` flag is enough: `node --env-file=.env ./node_modules/.bin/sanity-schema-impact --studio ./studio`.
 
-| Option                   | Meaning                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `--studio <dir>`         | Studio directory inside the repo (required).                                                                  |
-| `--base <ref>`           | Ref to compare with (default `main`).                                                                         |
-| `--base-name <name>`     | Name shown for the base in the report (default: the `--base` value).                                          |
-| `--head-name <name>`     | Name shown for the head in the report (default: the checked-out branch).                                      |
-| `--head-sha <sha>`       | Full commit SHA shown for the head in the report (default: the checked-out commit).                           |
-| `--format <format>`      | `table` (default), `md` for a PR comment, or `json`.                                                          |
-| `--fail-on <rules>`      | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.         |
-| `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                        |
-| `--pass-env <names>`     | Comma-separated `SANITY_STUDIO_*` variables passed to the Studio's Sanity processes. Other names are refused. |
-| `--project`, `--dataset` | Override the Sanity project and dataset.                                                                      |
-| `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                    |
-| `--migrations`           | Write migration scaffolds to `<studio>/migrations`. See below.                                                |
-| `--migrations-dir <dir>` | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                        |
+| Option                   | Meaning                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `--studio <dir>`         | Studio directory inside the repo (required).                                                                    |
+| `--base <ref>`           | Ref to compare with (default `main`).                                                                           |
+| `--base-name <name>`     | Name shown for the base in the report (default: the `--base` value).                                            |
+| `--head-name <name>`     | Name shown for the head in the report (default: the checked-out branch).                                        |
+| `--head-sha <sha>`       | Full commit SHA shown for the head in the report (default: the checked-out commit).                             |
+| `--format <format>`      | `table` (default), `md` for a PR comment, or `json`.                                                            |
+| `--fail-on <rules>`      | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.           |
+| `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                          |
+| `--pass-env <names>`     | Comma-separated `SANITY_STUDIO_*` variables passed to the Studio's Sanity processes. Other names are refused.   |
+| `--project`, `--dataset` | Override the Sanity project and dataset.                                                                        |
+| `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                      |
+| `--queries <dirs>`       | Comma-separated app folders whose GROQ queries are checked against the change. See [Query check](#query-check). |
+| `--migrations`           | Write migration scaffolds to `<studio>/migrations`. See below.                                                  |
+| `--migrations-dir <dir>` | Write migration scaffolds to `<dir>` instead. Turns `--migrations` on.                                          |
 
-Rules: `data-loss` (a removed field or type still has documents), `newly-required`, `options-changed`, `validation-error` (an introduced error), `validation-warning` (an introduced warning or error), `any`, `none`.
+Rules: `data-loss` (a removed field or type still has documents), `newly-required`, `options-changed`, `validation-error` (an introduced error), `validation-warning` (an introduced warning or error), `query-change` (a checked query reads something the change removes or changes), `any`, `none`.
 
 Exit codes: 0 when no rule matched, 1 when one did, 2 for a usage or runtime error.
 
@@ -105,6 +108,38 @@ The head is the current checkout, including uncommitted Studio edits. The report
 `sanity schema extract` and `sanity documents validate` refuse to guess which workspace to use, so a Studio whose config defines more than one needs `--workspace`. The same workspace is used for the base and the head. The dataset still comes from `--dataset` or `SANITY_STUDIO_DATASET`, so set it to the dataset that workspace uses.
 
 If the head has the workspace and the base doesn't, which happens when the pull request adds it, the run stops with exit 2 and says so. There is no base schema to compare with yet. A single-workspace Studio ignores `--workspace`.
+
+## Query check
+
+With `--queries apps/web` (Action input `queries`), the report gets a Queries section: the GROQ queries in those folders whose result changes with the schema.
+
+### What it finds
+
+It reads every `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs` and `.cjs` file under the folders, skipping `node_modules`, build output and `.d.ts` files, and parses them with Babel. Nothing is run. A query is any of these:
+
+- a `groq` tagged template, inline or assigned
+- the argument of `defineQuery`
+- a plain string or template literal that starts with `*[` or `count(*[`
+
+Interpolations are filled in when they are constants: strings, templates, numbers and other `groq` fragments, from the same file or from another file in the folders through a relative import, a default or named export, a re-export, or a path alias from the folder's `tsconfig.json` or `jsconfig.json` (such as `@/`). A fragment that's only used inside other queries isn't listed on its own.
+
+### What it reports
+
+Each query is typed against the base and the head extract with [groq-js](https://github.com/sanity-io/groq-js), the library Sanity's TypeGen uses, and the two result types are compared. A query is listed when part of its result:
+
+- matches no document type in the new schema (a deleted type)
+- has no type in the new schema (a removed field, or a reference to a deleted type)
+- is not in the new schema (a field a `...` spread no longer returns)
+- changes kind, for example from an object to a string
+- can be null now, where it never could before
+
+Added fields and fields that became required aren't listed, because they can't break a reader. The schema doesn't change stored content, so an affected query keeps returning what existing documents hold until a migration changes it. New and edited documents follow the new schema, and TypeGen types the values from it.
+
+`query-change` fails the check when any query is listed. It isn't in the defaults.
+
+### What it skips
+
+A query that interpolates something it can't read, such as a function call or a value from a package, is listed under "could not be checked" with the reason, and so is a file Babel can't parse. A lookup with no known target, like `*[_id == ^.ref][0]`, types as every document in the schema, so it isn't compared.
 
 ## Migration scaffolds
 
@@ -161,4 +196,5 @@ Store the token as a repository secret named `SANITY_AUTH_TOKEN` (Settings, then
 - `datetime`, `date`, `text` and `url` all extract as `string`, so a change between them isn't reported as a type change.
 - Rename detection is a heuristic. A removed and an added field with the same shape and a shared name word are reported as a possible rename.
 - Counts use GROQ `defined()`, which treats an empty string or an empty array as set. The Studio may treat them as missing, so the two counts can differ. The report shows that difference when it matters.
+- The query check's types come from groq-js `typeEvaluate`, which Sanity marks as beta. It only sees queries in the folders you name, and it reads the head's code, not the base's. A tsconfig's `extends` isn't followed for path aliases.
 - The validation diff runs the Studio twice, once for the base and once for the head, and each run takes about 8 seconds.
