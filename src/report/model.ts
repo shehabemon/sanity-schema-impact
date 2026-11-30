@@ -1,4 +1,5 @@
 import type { Change } from '../diff/types.js';
+import type { QueryCheck } from '../queries/evaluate.js';
 import type { ImpactResult } from '../impact/run.js';
 import type { MarkerGroup } from '../validation/diff.js';
 
@@ -33,6 +34,8 @@ export interface ReportInput {
   readonly workspace?: string;
   readonly impact: readonly ImpactResult[];
   readonly validation: ValidationSection;
+  /** Set when app folders were given to look for GROQ queries in. */
+  readonly queries?: QueryCheck;
 }
 
 export interface ReportSummary {
@@ -55,6 +58,8 @@ export interface Report {
   readonly summary: ReportSummary;
   readonly changes: readonly ImpactResult[];
   readonly validation: ValidationSection;
+  /** Set when app folders were given to look for GROQ queries in. */
+  readonly queries?: QueryCheck;
   /** Names of the rules that matched, filled in after evaluation. */
   readonly failures: readonly string[];
 }
@@ -272,6 +277,7 @@ export function buildReport(input: ReportInput): Report {
     ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
     changes,
     validation: input.validation,
+    ...(input.queries === undefined ? {} : { queries: input.queries }),
     failures: [],
   };
   const withSummary = {

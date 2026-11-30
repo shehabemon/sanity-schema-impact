@@ -68,6 +68,7 @@ Options:
   --project <id>        Sanity project ID (default: SANITY_STUDIO_PROJECT_ID)
   --dataset <name>      Dataset name (default: SANITY_STUDIO_DATASET)
   --workspace <name>    Studio workspace to check, for a Studio with more than one
+  --queries <dirs>      Comma-separated app folders whose GROQ queries are checked against the change
   --migrations          Write migration scaffolds to <studio>/migrations
   --migrations-dir <dir> Write migration scaffolds to <dir> (turns --migrations on)
   --pass-env <names>    Comma-separated SANITY_STUDIO_* variables passed to the Studio's Sanity processes
@@ -145,6 +146,16 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
     return 2;
   }
 
+  const queryDirs: string[] = [];
+  for (const folder of options.queries ?? []) {
+    try {
+      queryDirs.push(await realpath(resolve(deps.cwd, folder)));
+    } catch {
+      deps.stderr.write(`No folder at ${folder} to look for queries in.\n`);
+      return 2;
+    }
+  }
+
   const cleanup = createCleanup();
   cleanOnSignal(cleanup, deps.signals);
   try {
@@ -158,6 +169,7 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
       skipValidation: options.skipValidation,
       passEnv,
       ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
+      ...(queryDirs.length === 0 ? {} : { queryDirs }),
       display: {
         ...(options.baseName === undefined ? {} : { base: options.baseName }),
         ...(options.headName === undefined ? {} : { head: options.headName }),

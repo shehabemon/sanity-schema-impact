@@ -1,4 +1,5 @@
 import { describeResult, documentsPhrase } from './describe.js';
+import { describeFinding, queryLabel, querySummary, skippedSummary } from '../queries/describe.js';
 import {
   hasNoImpact,
   NO_FOLDS,
@@ -66,6 +67,19 @@ export function toTable(report: Report, options: TableOptions): string {
     ];
     for (const { result, fold } of ordered) {
       lines.push(`  ${describeResult(result, fold)}`);
+    }
+  }
+
+  if (report.queries !== undefined) {
+    const check = report.queries;
+    lines.push('', 'Queries', `  ${querySummary(check)}`);
+    for (const query of check.affected) {
+      for (const finding of query.findings) {
+        lines.push(`  ${queryLabel(query)}: ${describeFinding(finding)}`);
+      }
+    }
+    if (check.skipped.length > 0) {
+      lines.push(`  ${skippedSummary(check)}. The JSON report lists them.`);
     }
   }
 

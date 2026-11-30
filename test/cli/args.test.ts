@@ -208,3 +208,28 @@ describe('parseCliArgs --workspace', () => {
     },
   );
 });
+
+describe('parseCliArgs --queries', () => {
+  it('reads a comma-separated list of folders, without blanks or repeats', () => {
+    const parsed = parseCliArgs([
+      '--studio',
+      'studio',
+      '--queries',
+      'apps/web, apps/admin,,apps/web',
+    ]);
+
+    expect(parsed).toMatchObject({ kind: 'run', options: { queries: ['apps/web', 'apps/admin'] } });
+  });
+
+  it('leaves the folders out when the flag is not given', () => {
+    const parsed = parseCliArgs(['--studio', 'studio']);
+
+    expect(parsed.kind === 'run' && 'queries' in parsed.options).toBe(false);
+  });
+
+  it('refuses a value with no folder in it', () => {
+    expect(() => parseCliArgs(['--studio', 'studio', '--queries', ' , '])).toThrow(
+      '--queries needs at least one folder.',
+    );
+  });
+});

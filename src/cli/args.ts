@@ -23,6 +23,8 @@ export interface CliOptions {
   readonly passEnv?: readonly string[];
   /** The Studio workspace to check, for a Studio with more than one. */
   readonly workspace?: string;
+  /** App folders to look for GROQ queries in, as typed. The caller resolves them. */
+  readonly queries?: readonly string[];
 }
 
 export type ParsedArgs =
@@ -42,6 +44,17 @@ function label(value: string | undefined, flag: string): string | undefined {
   if (value === undefined) return undefined;
   if (value.trim() === '') throw new Error(`${flag} needs a name.`);
   return value;
+}
+
+/** `--queries apps/web,apps/admin` as a list. An empty value is a mistake, not "no folders". */
+function parseFolders(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  const folders = value
+    .split(',')
+    .map((folder) => folder.trim())
+    .filter((folder) => folder !== '');
+  if (folders.length === 0) throw new Error('--queries needs at least one folder.');
+  return [...new Set(folders)];
 }
 
 function isFormat(value: string): value is OutputFormat {
@@ -68,6 +81,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       'head-sha': { type: 'string' },
       'pass-env': { type: 'string' },
       workspace: { type: 'string' },
+      queries: { type: 'string' },
       migrations: { type: 'boolean' },
       'migrations-dir': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -110,6 +124,8 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       ? { ...(migrationsDir === undefined ? {} : { dir: migrationsDir }) }
       : undefined;
 
+  const queries = parseFolders(values.queries);
+
   return {
     kind: 'run',
     options: {
@@ -126,6 +142,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       ...(migrations === undefined ? {} : { migrations }),
       ...(passEnv.length === 0 ? {} : { passEnv }),
       ...(workspace === undefined ? {} : { workspace }),
+      ...(queries === undefined ? {} : { queries }),
     },
   };
 }

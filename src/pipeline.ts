@@ -20,6 +20,10 @@ import { measureImpact } from './impact/run.js';
 import { evaluate, type FailRule } from './report/fail-on.js';
 import { buildReport, type Report, type ValidationSection } from './report/model.js';
 import { compareValidation, validateStudio } from './validation/run.js';
+import type { SchemaType } from 'groq-js';
+import { scanSources } from './adapters/source-files.js';
+import { checkQueries, type QueryCheck } from './queries/evaluate.js';
+import { findQueries } from './queries/find.js';
 import { dirsUpTo, isDotEnvFile } from './workspace.js';
 
 export interface PipelineOptions {
@@ -42,6 +46,8 @@ export interface PipelineOptions {
   readonly passEnv?: Readonly<Record<string, string>>;
   /** The Studio workspace to check, for a Studio with more than one. Used on both sides. */
   readonly workspace?: string;
+  /** Absolute app folders inside the repository to look for GROQ queries in. */
+  readonly queryDirs?: readonly string[];
 }
 
 export interface DisplayNames {
@@ -118,9 +124,13 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
   ]);
   if (headRun.status === 'rejected') throw headRun.reason;
   if (baseRun.status === 'rejected') throw baseWorkspaceError(baseRun.reason, options.base);
-  const baseSchema = normalise(JSON.parse(await readFile(baseExtract, 'utf8')) as unknown);
-  const headSchema = normalise(JSON.parse(await readFile(headExtract, 'utf8')) as unknown);
-  const changes = diffSchemas(baseSchema, headSchema);
+  const baseRaw = JSON.parse(await readFile(baseExtract, 'utf8')) as unknown;
+  const headRaw = JSON.parse(await readFile(headExtract, 'utf8')) as unknown;
+  const changes = diffSchemas(normalise(baseRaw), normalise(headRaw));
+  const queries =
+    options.queryDirs === undefined || options.queryDirs.length === 0
+      ? undefined
+      : await checkAppQueries(options.queryDirs, root, baseRaw, headRaw);
 
   const shared = {
     projectId: options.projectId,
@@ -161,8 +171,33 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     ...workspace,
     impact,
     validation,
+    ...(queries === undefined ? {} : { queries }),
   });
   return { ...report, failures: evaluate(report, options.failOn) };
+}
+
+/**
+ * Finds the GROQ queries in the app folders of the head checkout, and types each one against the
+ * base and head extracts. The extracts are the format groq-js reads, so no Studio code runs here.
+ */
+async function checkAppQueries(
+  dirs: readonly string[],
+  root: string,
+  baseRaw: unknown,
+  headRaw: unknown,
+): Promise<QueryCheck> {
+  for (const dir of dirs) {
+    const path = relative(root, dir);
+    if (path.startsWith('..') || isAbsolute(path)) {
+      throw new Error('The query folders must be inside the repository.');
+    }
+  }
+  if (!Array.isArray(baseRaw) || !Array.isArray(headRaw)) {
+    throw new Error('The schema extract is not a list of types.');
+  }
+  const scan = await scanSources(dirs, root);
+  const found = findQueries(scan.files, { aliases: scan.aliases });
+  return checkQueries(found, baseRaw as SchemaType, headRaw as SchemaType);
 }
 
 /** The value of a settled run, or its error. */

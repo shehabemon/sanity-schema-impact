@@ -157,3 +157,32 @@ describe('toTable ordering and folds', () => {
     expect(text).toContain('1 published document');
   });
 });
+
+describe('toTable queries section', () => {
+  it('lists the affected queries under their own heading', () => {
+    const withQueries: Report = {
+      ...report(),
+      queries: {
+        checked: 4,
+        affected: [
+          {
+            file: 'pages/about.tsx',
+            line: 12,
+            findings: [{ path: 'heading', kind: 'always-null', before: 'a string' }],
+          },
+        ],
+        skipped: [{ file: 'web/a.ts', line: 7, reason: 'x' }],
+      },
+    };
+    const text = toTable(withQueries, { colour: false });
+
+    expect(text).toContain('Queries');
+    expect(text).toContain(
+      '  Checked 4 queries. 1 reads something this change removes or changes.',
+    );
+    expect(text).toContain(
+      '  `pages/about.tsx:12`: `heading` has no type in the new schema (was a string)',
+    );
+    expect(text).toContain('  1 query could not be checked. The JSON report lists them.');
+  });
+});

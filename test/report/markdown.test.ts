@@ -395,3 +395,61 @@ describe('toMarkdown with Sanity v3 markers', () => {
     expect(text).not.toContain(': Field');
   });
 });
+
+describe('toMarkdown queries section', () => {
+  const affected = {
+    name: 'postQuery',
+    file: 'web/lib/queries.ts',
+    line: 5,
+    findings: [
+      { path: 'featuredImage', kind: 'always-null', before: 'an object' },
+      { path: 'slug', kind: 'type-changed', before: 'an object', after: 'a string' },
+    ],
+  } as const;
+
+  it('leaves the section out when no queries were checked', () => {
+    expect(toMarkdown(buildReport(input()))).not.toContain('### Queries');
+  });
+
+  it('lists each affected query with what changes in its result', () => {
+    const text = toMarkdown(
+      buildReport(input({ queries: { checked: 12, affected: [affected], skipped: [] } })),
+    );
+
+    expect(text).toContain('### Queries');
+    expect(text).toContain('Checked 12 queries. 1 reads something this change removes or changes.');
+    expect(text).toContain('| Query | What changes in its result |');
+    expect(text).toContain(
+      '| `postQuery` in `web/lib/queries.ts:5` | `featuredImage` has no type in the new schema (was an object)<br>`slug` changes from an object to a string |',
+    );
+    expect(text).toContain(
+      'Existing documents keep what they hold, so these queries still return it',
+    );
+    expect(text.indexOf('### Queries')).toBeLessThan(text.indexOf('### Validation'));
+  });
+
+  it('says so when no checked query is affected', () => {
+    const text = toMarkdown(
+      buildReport(input({ queries: { checked: 1, affected: [], skipped: [] } })),
+    );
+
+    expect(text).toContain('Checked 1 query. None reads anything this change removes or changes.');
+  });
+
+  it('puts the queries it could not check in a collapsed block with the reason', () => {
+    const text = toMarkdown(
+      buildReport(
+        input({
+          queries: {
+            checked: 3,
+            affected: [],
+            skipped: [{ file: 'web/a.ts', line: 7, reason: '`size()` is not a constant' }],
+          },
+        }),
+      ),
+    );
+
+    expect(text).toContain('<summary>1 query could not be checked</summary>');
+    expect(text).toContain('| `web/a.ts:7` | `size()` is not a constant |');
+  });
+});

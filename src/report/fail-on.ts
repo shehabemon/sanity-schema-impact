@@ -7,6 +7,7 @@ export const RULES = [
   'options-changed',
   'validation-error',
   'validation-warning',
+  'query-change',
   'any',
   'none',
 ] as const;
@@ -50,6 +51,7 @@ export function evaluate(report: Report, rules: readonly FailRule[]): FailRule[]
   const counted = report.changes.filter(
     (result) => 'published' in result && result.published + result.drafts + result.versions > 0,
   );
+  const queriesAffected = (report.queries?.affected.length ?? 0) > 0;
   const hasCountOf = (kinds: readonly string[]): boolean =>
     counted.some((result) => kinds.includes(result.change.kind));
 
@@ -59,7 +61,8 @@ export function evaluate(report: Report, rules: readonly FailRule[]): FailRule[]
     'options-changed': hasCountOf(['options-changed']),
     'validation-error': groups.some((group) => group.level === 'error'),
     'validation-warning': groups.some((group) => group.level !== 'info'),
-    any: counted.length > 0 || groups.length > 0,
+    'query-change': queriesAffected,
+    any: counted.length > 0 || groups.length > 0 || queriesAffected,
     none: false,
   };
   return rules.filter((rule) => matches[rule]);

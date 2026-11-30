@@ -32,6 +32,10 @@ inputs:
     description: Studio workspace to check, for a Studio with more than one. Each workspace gets its own comment.
     required: false
     default: ''
+  queries:
+    description: Comma-separated app folders, for example apps/web. Their GROQ queries are checked against the schema change.
+    required: false
+    default: ''
   comment:
     description: Create or update the pull request comment. Only runs on pull_request events.
     required: false
@@ -130,6 +134,7 @@ runs:
         SKIP_VALIDATION: ${{ inputs.skip-validation }}
         PASS_ENV: ${{ inputs.pass-env }}
         WORKSPACE: ${{ inputs.workspace }}
+        QUERIES: ${{ inputs.queries }}
       run: |
         set -u
         args=(--base "$BASE_REF" --base-name "$BASE_NAME" --studio "$STUDIO" --format md)
@@ -148,6 +153,9 @@ runs:
         fi
         if [ -n "$WORKSPACE" ]; then
           args+=(--workspace "$WORKSPACE")
+        fi
+        if [ -n "$QUERIES" ]; then
+          args+=(--queries "$QUERIES")
         fi
         # The exit code is read below, after the report is saved, so a failing rule doesn't stop the steps after it.
         set +e

@@ -9,6 +9,14 @@ import {
   type Report,
 } from './model.js';
 import type { MarkerGroup } from '../validation/diff.js';
+import {
+  describeFinding,
+  QUERY_NOTE,
+  queryLabel,
+  querySummary,
+  skippedSummary,
+} from '../queries/describe.js';
+import type { QueryCheck } from '../queries/evaluate.js';
 
 /** The Action looks for this line to find and update its own comment. */
 export const COMMENT_MARKER = '<!-- sanity-schema-impact -->';
@@ -103,6 +111,40 @@ function structureSection(report: Report): string[] {
   return lines;
 }
 
+/** Queries are named by their variable or their place, and each finding is one line in the cell. */
+function queriesSection(check: QueryCheck): string[] {
+  const lines = [escapeMarkdown(querySummary(check))];
+  if (check.affected.length > 0) {
+    lines.push(
+      '',
+      '| Query | What changes in its result |',
+      '|---|---|',
+      ...check.affected.map(
+        (query) =>
+          `| ${escapeMarkdown(queryLabel(query))} | ${query.findings.map((finding) => escapeMarkdown(describeFinding(finding))).join('<br>')} |`,
+      ),
+      '',
+      escapeMarkdown(QUERY_NOTE),
+    );
+  }
+  if (check.skipped.length > 0) {
+    lines.push(
+      '',
+      '<details>',
+      `<summary>${skippedSummary(check)}</summary>`,
+      '',
+      '| Query | Why |',
+      '|---|---|',
+      ...check.skipped.map(
+        (query) => `| ${escapeMarkdown(queryLabel(query))} | ${escapeMarkdown(query.reason)} |`,
+      ),
+      '',
+      '</details>',
+    );
+  }
+  return lines;
+}
+
 function validationSection(report: Report): string[] {
   const validation = report.validation;
   if (!('introduced' in validation)) {
@@ -150,6 +192,9 @@ export function toMarkdown(report: Report): string {
     '',
     ...structureSection(report),
     '',
+    ...(report.queries === undefined
+      ? []
+      : ['### Queries', '', ...queriesSection(report.queries), '']),
     '### Validation',
     '',
     ...validationSection(report),

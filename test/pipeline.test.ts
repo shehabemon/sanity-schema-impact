@@ -217,4 +217,44 @@ describe('runPipeline', () => {
 
     expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);
   });
+
+  it('checks the GROQ queries in the app folders against both extracts', async () => {
+    const web = join(repo, 'web', 'lib');
+    await mkdir(web, { recursive: true });
+    await writeFile(
+      join(web, 'queries.ts'),
+      [
+        "import groq from 'groq';",
+        'export const productQuery = groq`*[_type == "product"]{ title, legacySku }`;',
+        'export const titles = groq`*[_type == "product"]{ title }`;',
+      ].join('\n'),
+    );
+    const cleanup = createCleanup();
+    const report = await runPipeline({
+      ...options(cleanup, { skipValidation: true }),
+      queryDirs: [join(repo, 'web')],
+    });
+    await cleanup.run();
+
+    expect(report.queries).toEqual({
+      checked: 2,
+      affected: [
+        {
+          name: 'productQuery',
+          file: 'web/lib/queries.ts',
+          line: 2,
+          findings: [{ path: '[].legacySku', kind: 'always-null', before: 'a string' }],
+        },
+      ],
+      skipped: [],
+    });
+  });
+
+  it('refuses a query folder outside the repository', async () => {
+    const cleanup = createCleanup();
+    await expect(
+      runPipeline({ ...options(cleanup, { skipValidation: true }), queryDirs: [scratch] }),
+    ).rejects.toThrow('The query folders must be inside the repository.');
+    await cleanup.run();
+  });
 });

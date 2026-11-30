@@ -571,3 +571,17 @@ describe('action workspace input', () => {
     LONG,
   );
 });
+
+describe('action queries input', () => {
+  it(
+    'forwards the folders to the CLI, and passes nothing when the input is empty',
+    async () => {
+      const named = await runAction({ event: 'push', inputs: { queries: 'apps/web,apps/admin' } });
+      expect(named.argv.slice(-2)).toEqual(['--queries', 'apps/web,apps/admin']);
+
+      const empty = await runAction({ event: 'push' });
+      expect(empty.argv).not.toContain('--queries');
+    },
+    LONG,
+  );
+});
