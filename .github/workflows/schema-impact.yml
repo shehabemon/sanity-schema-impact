@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'fixtures/studio/**'
+      - 'fixtures/web/**'
       - 'action.yml'
       - 'src/**'
       - '.github/workflows/schema-impact.yml'
@@ -37,3 +38,4 @@ jobs:
           SANITY_STUDIO_DATASET: ${{ vars.SANITY_DATASET }}
         with:
           studio: fixtures/studio
+          queries: fixtures/web
