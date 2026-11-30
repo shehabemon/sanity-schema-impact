@@ -235,6 +235,21 @@ describe('describeResult', () => {
     );
   });
 
+  it('describes an object type removed from a field as an allowed type', () => {
+    const change: Change = {
+      kind: 'type-changed',
+      docType: 'post',
+      path: 'meta',
+      before: { kind: 'object', typeName: 'seoBlock', required: false },
+      after: { kind: 'union', of: ['imageBlock', 'linkBlock'], required: false },
+      detail: 'object(seoBlock) → union(imageBlock|linkBlock)',
+      removedMembers: ['seoBlock'],
+    };
+    expect(describeResult(counted(change, 2), NO_FOLDS)).toBe(
+      'Removing `seoBlock` from the allowed types of `post.meta` affects 2 published documents',
+    );
+  });
+
   it('describes a removed reference target with the drafts in brackets', () => {
     const change: Change = {
       kind: 'type-changed',

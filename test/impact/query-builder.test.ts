@@ -208,6 +208,15 @@ describe('buildImpactQuery: narrowed members', () => {
     });
   });
 
+  it('counts documents with a removed type in a union that sits at an array member', () => {
+    expect(
+      buildImpactQuery(narrowed('author', 'links[]', { removedMembers: ['pressLink'] }, 'union')),
+    ).toEqual({
+      filter: '_type == $type && (count(links[_type in $removed]) > 0)',
+      params: { type: 'author', removed: ['pressLink'] },
+    });
+  });
+
   it('falls back to the data check when a removed member is a primitive', () => {
     expect(buildImpactQuery(narrowed('product', 'tags', { removedMembers: ['string'] }))).toEqual({
       filter: '_type == $type && (defined(tags))',

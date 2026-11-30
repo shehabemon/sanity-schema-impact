@@ -85,7 +85,8 @@ function typeChangeSubject(change: Extract<Change, { kind: 'type-changed' }>): s
   const members = change.removedMembers ?? [];
   const targets = change.removedTargets ?? [];
   if (members.length > 0 && !members.some(isPrimitiveMember)) {
-    const noun = change.before.kind === 'union' ? 'types' : 'items';
+    const holdsItems = change.before.kind === 'array' || change.before.kind === 'portableText';
+    const noun = holdsItems ? 'items' : 'types';
     return `Removing \`${members.join('`, `')}\` from the allowed ${noun} of ${where}`;
   }
   if (targets.length > 0) {
