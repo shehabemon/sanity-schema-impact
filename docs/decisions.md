@@ -830,7 +830,7 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 
 - **Context:** Any difference in a field's type signature was a `type-changed`, counted with every document that had data in the field. Adding a block to a portable text field read "from portableText to portableText affects 360 published documents", and removing a member overcounted the same way.
 - **Choice:** For the same kind and type name, a field that keeps every member and reference target it had is not a change. If something was removed, the change is a `type-changed` with `removedMembers` and/or `removedTargets`, and the query counts only the documents that use what was removed. A different kind or type name is still a `type-changed` counted with the data check.
-- **Trade-off:** This is a known gap. When an array of objects gains a second object type, the array itself widens, but its members (`field[]`) change from one object to a union. That is a different kind, so it is counted with every document that has a non-empty array. A live run against the fixture (adding a `pressLink` member to `author.social.links`) reported 20 published documents and failed the default `type-changed` rule. The rule doesn't cover member paths, so treating a union that contains the old member as widening needs a decision first. The Limitations section in the reference says so.
+- **Trade-off:** A field that gains a member is quiet, and the new member's own fields are listed as added. Fields that change type inside a member that stays are still reported, one by one. The object-to-union case is covered in decision 146.
 
 ## 139. A removed primitive member falls back to the data check
 
@@ -854,7 +854,7 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 
 - **Context:** A counted type change means documents hold a value the new type doesn't allow, or point at a target that was removed. The defaults didn't fail on it, so a change like that could merge without a warning.
 - **Choice:** `type-changed` is a rule, and it is in the default `fail-on` (`data-loss,newly-required,type-changed,validation-error`). It matches only when the counted documents are above zero, using the narrowed count where there is one.
-- **Trade-off:** This changes the defaults in 0.4.0. A pipeline that relied on the old defaults can start failing on a type change with documents. `fail-on` opts out. The member-path gap in decision 138 also fails under this rule, which is the main reason to read that entry before upgrading.
+- **Trade-off:** This changes the defaults in 0.4.0. A pipeline that relied on the old defaults can start failing on a type change with documents. `fail-on` opts out. Adding an object type to an array no longer counts (decision 146), so that false failure is gone.
 
 ## 143. A 401 or 403 says which token and project to check
 
@@ -873,3 +873,9 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** The comment should point at `--migrations` when a removal leaves data behind, but not for changes a migration can't fix.
 - **Choice:** The note goes after the result when a counted removed field, possible rename or removed type has documents. Newly required fields and type changes don't get it.
 - **Trade-off:** The note is a sentence in the comment, so it is repeated on every run with such a change until the data is cleaned up.
+
+## 146. An object that joins a union is widening, at member paths too
+
+- **Context:** Adding a second object type to an array of objects, such as a page-builder block, changes the member path (`field[]`) from one object to a union. The array itself only widened, but the member path was a different kind, so it was counted as a type change with every document that had data in the array. On `author.social.links` that was 20 published documents, and the default `type-changed` rule failed on it.
+- **Choice:** An object with a type name counts as the set of that type, and a union counts as its members. When one side is a union, the change is a type change only if the set lost a member. Adding one is widening, so nothing is reported. A removed member is counted with `_type in $removed` on that path, the same as other removed members. The fields of a member that stays are compared as before. A new member's own fields show as added fields, not measured, because they are optional.
+- **Trade-off:** An object that changes to a different object type, with no union on either side, is still a replacement and is counted with the data check. A removed member's fields are not listed one by one, since the member's count already covers them. Validation warnings about fields that a removed member had are not folded onto the type row yet, so they still show as separate warnings.

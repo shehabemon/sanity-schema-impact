@@ -294,7 +294,6 @@ For a large dataset, do one of these:
 - The extracted schema carries no validation rules except `required`. `min`, `max`, `regex`, custom validators, `deprecated` and `hidden` are absent, so rule changes are caught only by the validation diff.
 - `datetime`, `date`, `text` and `url` all extract as `string`, so a change between them isn't reported as a type change.
 - Rename detection is a heuristic. A removed and an added field with the same shape and a shared name word are reported as a possible rename.
-- Adding a second object type to an array of objects is reported as a type change of the array's members (`field[]`), and it counts every document with a non-empty array. Nothing was removed, so the count overstates the effect. The `type-changed` rule fails on it by default. Until this is fixed, leave `type-changed` out of `fail-on` if that false failure matters to you.
 - Counts use GROQ `defined()`, which treats an empty string or an empty array as set. The Studio may treat them as missing, so the two counts can differ. The report shows that difference when it matters.
 - The query check's types come from groq-js `typeEvaluate`, which Sanity marks as beta. It only sees queries in the folders you name, and it reads the head's code, not the base's. A tsconfig's `extends` isn't followed for path aliases.
 - The validation diff runs the Studio twice, once for the base and once for the head, and each run takes about 8 seconds.
