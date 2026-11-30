@@ -14,7 +14,7 @@ One comment on the pull request, updated on every push. This one is from [a real
 
 ![The schema impact comment on a pull request: removing two post fields leaves data in 360 and 249 documents, making the slug required affects 16 documents, and a new 60-character title limit fails on 3 documents](https://raw.githubusercontent.com/shehabemon/sanity-schema-impact/main/docs/images/pr-comment.png)
 
-It catches removed fields and types that still hold data, fields that became required, type changes, possible renames, changed option lists, and new validation errors from rules such as `max(40)` or custom validators.
+It catches removed fields and types that still hold data, fields that became required, type changes, possible renames, changed option lists, and new validation errors from rules such as `max(40)` or custom validators. It can also list the [queries in your app](#check-the-queries-in-your-app) that read what the change removes.
 
 ## Setup
 
