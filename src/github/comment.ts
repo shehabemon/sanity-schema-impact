@@ -61,7 +61,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-const WORKSPACE_MARKER = /^<!-- sanity-schema-impact workspace=[a-z0-9][a-z0-9_-]* -->$/i;
+const REPORT_MARKER =
+  /^<!-- sanity-schema-impact(?: workspace=[a-z0-9][a-z0-9_-]*)?(?: base=deployed)? -->$/i;
 
 /**
  * The marker a report carries on its first line: a workspace marker when the report is for one
@@ -69,11 +70,13 @@ const WORKSPACE_MARKER = /^<!-- sanity-schema-impact workspace=[a-z0-9][a-z0-9_-
  */
 export function markerOf(body: string): string {
   const first = body.trimStart().split('\n', 1)[0]?.trimEnd() ?? '';
-  return WORKSPACE_MARKER.test(first) ? first : COMMENT_MARKER;
+  return REPORT_MARKER.test(first) ? first : COMMENT_MARKER;
 }
 
+/** True when the comment's first line is exactly the marker, so no marker can match a longer one. */
 function isMarked(comment: IssueComment, marker: string): boolean {
-  return comment.body.trimStart().startsWith(marker);
+  const first = comment.body.trimStart().split('\n', 1)[0]?.trimEnd() ?? '';
+  return first === marker;
 }
 
 /**

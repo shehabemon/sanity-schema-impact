@@ -23,13 +23,15 @@ import type { QueryCheck } from '../queries/evaluate.js';
 export const COMMENT_MARKER = '<!-- sanity-schema-impact -->';
 
 /**
- * The marker for one workspace. Each workspace gets its own comment, so two checks on the same
- * pull request don't overwrite each other. No workspace keeps the plain marker.
+ * The marker for one check. Each workspace gets its own comment, and a check against the deployed
+ * schema gets another, so two checks on the same pull request don't overwrite each other. Without
+ * either, the plain marker is used.
  */
-export function commentMarker(workspace?: string): string {
-  return workspace === undefined
-    ? COMMENT_MARKER
-    : `<!-- sanity-schema-impact workspace=${workspace} -->`;
+export function commentMarker(options: { workspace?: string; deployed?: boolean } = {}): string {
+  const parts = ['<!-- sanity-schema-impact'];
+  if (options.workspace !== undefined) parts.push(`workspace=${options.workspace}`);
+  if (options.deployed === true) parts.push('base=deployed');
+  return `${parts.join(' ')} -->`;
 }
 
 function targetText(report: Report): string {
@@ -234,7 +236,11 @@ export function toMarkdown(report: Report): string {
           ...queries,
         ];
   const lines = [
-    commentMarker(report.workspace),
+    commentMarker({
+      ...(report.workspace === undefined ? {} : { workspace: report.workspace }),
+      // A git base always has a commit. A base without one is the deployed schema.
+      deployed: report.base.sha === undefined,
+    }),
     '## Schema impact',
     '',
     `${refText(report.base)} to ${refText(report.head)}, ${targetText(report)}.`,

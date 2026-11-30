@@ -55,6 +55,24 @@ describe('toMarkdown', () => {
     expect(text.split('\n')[0]).toBe('<!-- sanity-schema-impact -->');
   });
 
+  it('marks a deployed-base report apart from the git-base comment for the same workspace', () => {
+    const deployed = toMarkdown(
+      buildReport(input({ base: { ref: 'deployed schema' }, workspace: 'staging' })),
+    );
+    const gitBase = toMarkdown(buildReport(input({ workspace: 'staging' })));
+
+    expect(deployed.split('\n')[0]).toBe(
+      '<!-- sanity-schema-impact workspace=staging base=deployed -->',
+    );
+    expect(gitBase.split('\n')[0]).toBe('<!-- sanity-schema-impact workspace=staging -->');
+  });
+
+  it('marks a deployed-base report without a workspace', () => {
+    const text = toMarkdown(buildReport(input({ base: { ref: 'deployed schema' } })));
+
+    expect(text.split('\n')[0]).toBe('<!-- sanity-schema-impact base=deployed -->');
+  });
+
   it('names the workspace in the marker and the heading line when one is checked', () => {
     const text = toMarkdown(buildReport(input({ workspace: 'staging' })));
     const lines = text.split('\n');

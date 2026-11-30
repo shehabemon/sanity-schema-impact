@@ -119,6 +119,14 @@ describe('markerOf', () => {
     expect(markerOf(`${marker}\n## Schema impact`)).toBe(marker);
   });
 
+  it("takes a deployed-base marker from the report's first line, with or without a workspace", () => {
+    const withWorkspace = '<!-- sanity-schema-impact workspace=staging base=deployed -->';
+    const withoutWorkspace = '<!-- sanity-schema-impact base=deployed -->';
+
+    expect(markerOf(`${withWorkspace}\n## Schema impact`)).toBe(withWorkspace);
+    expect(markerOf(`${withoutWorkspace}\n## Schema impact`)).toBe(withoutWorkspace);
+  });
+
   it('falls back to the plain marker for any other first line', () => {
     expect(markerOf('## Schema impact')).toBe(MARKER);
     expect(markerOf('<!-- sanity-schema-impact workspace=a b -->\n')).toBe(MARKER);
@@ -244,6 +252,34 @@ describe('upsertComment', () => {
       method: 'PATCH',
       url: `${API}/repos/acme/shop/issues/comments/5`,
     });
+  });
+
+  it('keeps a deployed-base comment and a git-base comment for one workspace apart', async () => {
+    const gitBase = '<!-- sanity-schema-impact workspace=staging -->';
+    const deployedBase = '<!-- sanity-schema-impact workspace=staging base=deployed -->';
+    const { fetch, calls } = fakeGitHub((call) =>
+      call.method === 'GET' ? json([comment(4, `${gitBase}\ngit report`)]) : json({ id: 9 }, 201),
+    );
+
+    const result = await upsertComment({ ...base, body: `${deployedBase}\nschema report`, fetch });
+
+    expect(result).toEqual({ action: 'created', id: 9 });
+    expect(calls[1]?.method).toBe('POST');
+  });
+
+  it('never matches a git-base comment with a deployed-base marker, in either direction', () => {
+    const gitBase = '<!-- sanity-schema-impact workspace=staging -->';
+    const deployedBase = '<!-- sanity-schema-impact workspace=staging base=deployed -->';
+    const plain = '<!-- sanity-schema-impact -->';
+    const bot = { login: 'github-actions[bot]', type: 'Bot' };
+    const comments: IssueComment[] = [
+      { id: 1, body: `${gitBase}\ngit`, created_at: '2026-11-30T00:00:00Z', author: bot },
+      { id: 2, body: `${deployedBase}\ndeployed`, created_at: '2026-11-30T00:00:00Z', author: bot },
+    ];
+
+    expect(findMarkedComment(comments, deployedBase)?.id).toBe(2);
+    expect(findMarkedComment(comments, gitBase)?.id).toBe(1);
+    expect(findMarkedComment(comments, plain)).toBeUndefined();
   });
 
   it('posts a new comment for a workspace that has none yet, leaving the default one alone', async () => {
