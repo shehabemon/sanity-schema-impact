@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanityVersionProblem } from '../src/sanity-version.js';
+import { deployedSanityProblem, sanityVersionProblem } from '../src/sanity-version.js';
 
 describe('sanityVersionProblem', () => {
   it.each(['3.33.0', '3.33.0-next.12', '3.79.0', '4.0.0', '6.25.0', '10.1.2'])(
@@ -24,5 +24,28 @@ describe('sanityVersionProblem', () => {
   it("lets the run go ahead when the version can't be read", () => {
     expect(sanityVersionProblem({})).toBeUndefined();
     expect(sanityVersionProblem({ version: 'workspace:*' })).toBeUndefined();
+  });
+});
+
+describe('deployedSanityProblem', () => {
+  it.each(['4.5.0', '4.22.1', '6.25.0'])(
+    'says a Studio at %s lacks the functions, which is not a version problem',
+    (version) => {
+      expect(deployedSanityProblem(version)).toBe(
+        `The Studio's Sanity ${version} doesn't export the schema functions --base deployed reads.`,
+      );
+    },
+  );
+
+  it.each(['4.4.1', '3.79.0'])('refuses %s and names the version found', (version) => {
+    expect(deployedSanityProblem(version)).toBe(
+      `The Studio has Sanity ${version}. --base deployed needs Sanity 4.5.0 or newer, the first release that exports the schema functions it reads.`,
+    );
+  });
+
+  it("says the version is unknown when it can't be read", () => {
+    expect(deployedSanityProblem(undefined)).toBe(
+      "The Studio's Sanity version is unknown. --base deployed needs Sanity 4.5.0 or newer, the first release that exports the schema functions it reads.",
+    );
   });
 });

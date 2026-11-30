@@ -1,0 +1,1364 @@
+{
+  "types": {
+    "author": {
+      "extends": "document",
+      "title": "Author",
+      "options": {},
+      "fields": [
+        {
+          "name": "name",
+          "typeDef": {
+            "extends": "string",
+            "title": "Name",
+            "validation": [
+              {
+                "level": "error",
+                "rules": [
+                  {
+                    "type": "required"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "slug",
+          "typeDef": {
+            "extends": "slug",
+            "title": "Slug",
+            "options": {
+              "source": "name"
+            }
+          }
+        },
+        {
+          "name": "bio",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "block",
+                "typeDef": {
+                  "extends": "block",
+                  "options": {},
+                  "fields": [
+                    {
+                      "name": "children",
+                      "typeDef": {
+                        "extends": "array",
+                        "of": [
+                          {
+                            "name": "span",
+                            "typeDef": {
+                              "extends": "span",
+                              "options": {},
+                              "fields": [
+                                {
+                                  "__type": "hoisted",
+                                  "key": "post.body.block.children.span.marks"
+                                },
+                                {
+                                  "__type": "hoisted",
+                                  "key": "post.body.block.children.span.text"
+                                }
+                              ]
+                            }
+                          }
+                        ],
+                        "title": "Content"
+                      }
+                    },
+                    {
+                      "name": "style",
+                      "typeDef": {
+                        "extends": "string",
+                        "title": "Style",
+                        "options": {
+                          "list": [
+                            {
+                              "title": "Normal",
+                              "value": "normal",
+                              "i18nTitleKey": "inputs.portable-text.style.normal"
+                            },
+                            {
+                              "title": "Heading 1",
+                              "value": "h1",
+                              "i18nTitleKey": "inputs.portable-text.style.h1"
+                            },
+                            {
+                              "title": "Heading 2",
+                              "value": "h2",
+                              "i18nTitleKey": "inputs.portable-text.style.h2"
+                            },
+                            {
+                              "title": "Heading 3",
+                              "value": "h3",
+                              "i18nTitleKey": "inputs.portable-text.style.h3"
+                            },
+                            {
+                              "title": "Heading 4",
+                              "value": "h4",
+                              "i18nTitleKey": "inputs.portable-text.style.h4"
+                            },
+                            {
+                              "title": "Heading 5",
+                              "value": "h5",
+                              "i18nTitleKey": "inputs.portable-text.style.h5"
+                            },
+                            {
+                              "title": "Heading 6",
+                              "value": "h6",
+                              "i18nTitleKey": "inputs.portable-text.style.h6"
+                            },
+                            {
+                              "title": "Quote",
+                              "value": "blockquote",
+                              "i18nTitleKey": "inputs.portable-text.style.quote"
+                            }
+                          ]
+                        },
+                        "validation": [
+                          {
+                            "level": "error",
+                            "rules": [
+                              {
+                                "type": "enum",
+                                "values": [
+                                  "normal",
+                                  "h1",
+                                  "h2",
+                                  "h3",
+                                  "h4",
+                                  "h5",
+                                  "h6",
+                                  "blockquote"
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "listItem",
+                      "typeDef": {
+                        "extends": "string",
+                        "title": "List type",
+                        "options": {
+                          "list": [
+                            {
+                              "title": "Bulleted list",
+                              "value": "bullet",
+                              "i18nTitleKey": "inputs.portable-text.list-type.bullet"
+                            },
+                            {
+                              "title": "Numbered list",
+                              "value": "number",
+                              "i18nTitleKey": "inputs.portable-text.list-type.number"
+                            }
+                          ]
+                        },
+                        "validation": [
+                          {
+                            "level": "error",
+                            "rules": [
+                              {
+                                "type": "enum",
+                                "values": ["bullet", "number"]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "markDefs",
+                      "typeDef": {
+                        "extends": "array",
+                        "of": [
+                          {
+                            "name": "link",
+                            "typeDef": {
+                              "extends": "object",
+                              "title": "Link",
+                              "options": {
+                                "modal": {
+                                  "type": "popover"
+                                }
+                              },
+                              "fields": [
+                                {
+                                  "name": "href",
+                                  "typeDef": {
+                                    "extends": "url",
+                                    "title": "Link",
+                                    "description": "A valid web, email, phone, or relative link.",
+                                    "validation": [
+                                      {
+                                        "level": "error",
+                                        "rules": [
+                                          {
+                                            "type": "uri",
+                                            "scheme": ["http", "https", "tel", "mailto"],
+                                            "allowRelative": true
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              ],
+                              "orderings": []
+                            }
+                          }
+                        ],
+                        "title": "Mark definitions"
+                      }
+                    },
+                    {
+                      "name": "level",
+                      "typeDef": {
+                        "extends": "number",
+                        "title": "Indentation"
+                      }
+                    }
+                  ],
+                  "marks": {
+                    "decorators": [
+                      {
+                        "title": "Strong",
+                        "value": "strong",
+                        "i18nTitleKey": "inputs.portable-text.decorator.strong"
+                      },
+                      {
+                        "title": "Italic",
+                        "value": "em",
+                        "i18nTitleKey": "inputs.portable-text.decorator.emphasis"
+                      },
+                      {
+                        "title": "Code",
+                        "value": "code",
+                        "i18nTitleKey": "inputs.portable-text.decorator.code"
+                      },
+                      {
+                        "title": "Underline",
+                        "value": "underline",
+                        "i18nTitleKey": "inputs.portable-text.decorator.underline"
+                      },
+                      {
+                        "title": "Strike",
+                        "value": "strike-through",
+                        "i18nTitleKey": "inputs.portable-text.decorator.strike-through"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "title": "Bio"
+          }
+        },
+        {
+          "name": "avatar",
+          "typeDef": {
+            "extends": "image",
+            "title": "Avatar",
+            "options": {
+              "hotspot": true
+            },
+            "fields": [
+              {
+                "name": "asset",
+                "typeDef": {
+                  "extends": "reference",
+                  "to": [
+                    {
+                      "name": "sanity.imageAsset"
+                    }
+                  ],
+                  "title": "Asset",
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._weak"
+                    }
+                  ],
+                  "fieldsets": [],
+                  "validation": [
+                    {
+                      "level": "error",
+                      "rules": [
+                        {
+                          "type": "reference"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "media",
+                "typeDef": {
+                  "extends": "globalDocumentReference",
+                  "to": [
+                    {
+                      "name": "sanity.asset"
+                    }
+                  ],
+                  "title": "Media",
+                  "hidden": true,
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.seo.ogImage.media._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.seo.ogImage.media._weak"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "hotspot",
+                "typeDef": {
+                  "extends": "sanity.imageHotspot",
+                  "title": "Hotspot"
+                }
+              },
+              {
+                "name": "crop",
+                "typeDef": {
+                  "extends": "sanity.imageCrop",
+                  "title": "Crop"
+                }
+              }
+            ],
+            "fieldsets": []
+          }
+        },
+        {
+          "name": "social",
+          "typeDef": {
+            "extends": "object",
+            "title": "Social",
+            "options": {},
+            "fields": [
+              {
+                "name": "links",
+                "typeDef": {
+                  "extends": "array",
+                  "of": [
+                    {
+                      "name": "socialLink",
+                      "typeDef": {
+                        "extends": "object",
+                        "title": "Social Link",
+                        "options": {},
+                        "fields": [
+                          {
+                            "name": "platform",
+                            "typeDef": {
+                              "extends": "string",
+                              "title": "Platform"
+                            }
+                          },
+                          {
+                            "name": "url",
+                            "typeDef": {
+                              "extends": "url",
+                              "title": "URL",
+                              "validation": [
+                                {
+                                  "level": "error",
+                                  "rules": [
+                                    {
+                                      "type": "uri",
+                                      "scheme": ["http", "https"]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ],
+                        "orderings": [
+                          {
+                            "name": "platform",
+                            "title": "Platform",
+                            "by": [
+                              {
+                                "field": "platform",
+                                "direction": "asc"
+                              }
+                            ],
+                            "i18n": {
+                              "title": {
+                                "ns": "studio",
+                                "key": "default-orderings.platform"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "title": "Links"
+                }
+              }
+            ],
+            "orderings": []
+          }
+        }
+      ],
+      "orderings": [
+        {
+          "name": "name",
+          "title": "Name",
+          "by": [
+            {
+              "field": "name",
+              "direction": "asc"
+            }
+          ],
+          "i18n": {
+            "title": {
+              "ns": "studio",
+              "key": "default-orderings.name"
+            }
+          }
+        }
+      ]
+    },
+    "category": {
+      "extends": "document",
+      "title": "Category",
+      "options": {},
+      "fields": [
+        {
+          "name": "title",
+          "typeDef": {
+            "extends": "string",
+            "title": "Title"
+          }
+        },
+        {
+          "name": "slug",
+          "typeDef": {
+            "extends": "slug",
+            "title": "Slug",
+            "options": {
+              "source": "title"
+            }
+          }
+        },
+        {
+          "name": "parent",
+          "typeDef": {
+            "extends": "reference",
+            "to": [
+              {
+                "name": "category"
+              }
+            ],
+            "title": "Parent category",
+            "fields": [
+              {
+                "__type": "hoisted",
+                "key": "post.author._ref"
+              },
+              {
+                "__type": "hoisted",
+                "key": "post.author._weak"
+              }
+            ],
+            "fieldsets": [],
+            "validation": [
+              {
+                "level": "error",
+                "rules": [
+                  {
+                    "type": "reference"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "orderings": [
+        {
+          "name": "title",
+          "title": "Title",
+          "by": [
+            {
+              "field": "title",
+              "direction": "asc"
+            }
+          ],
+          "i18n": {
+            "title": {
+              "ns": "studio",
+              "key": "default-orderings.title"
+            }
+          }
+        }
+      ]
+    },
+    "post": {
+      "extends": "document",
+      "title": "Post",
+      "options": {},
+      "fields": [
+        {
+          "name": "title",
+          "typeDef": {
+            "extends": "string",
+            "title": "Title",
+            "validation": [
+              {
+                "level": "error",
+                "rules": [
+                  {
+                    "type": "required"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "slug",
+          "typeDef": {
+            "extends": "slug",
+            "title": "Slug",
+            "options": {
+              "source": "title"
+            }
+          }
+        },
+        {
+          "name": "featuredImage",
+          "typeDef": {
+            "extends": "image",
+            "title": "Featured image",
+            "options": {
+              "hotspot": true
+            },
+            "fields": [
+              {
+                "name": "asset",
+                "typeDef": {
+                  "extends": "reference",
+                  "to": [
+                    {
+                      "name": "sanity.imageAsset"
+                    }
+                  ],
+                  "title": "Asset",
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._weak"
+                    }
+                  ],
+                  "fieldsets": [],
+                  "validation": [
+                    {
+                      "level": "error",
+                      "rules": [
+                        {
+                          "type": "reference"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "media",
+                "typeDef": {
+                  "extends": "globalDocumentReference",
+                  "to": [
+                    {
+                      "name": "sanity.asset"
+                    }
+                  ],
+                  "title": "Media",
+                  "hidden": true,
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.seo.ogImage.media._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.seo.ogImage.media._weak"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "hotspot",
+                "typeDef": {
+                  "extends": "sanity.imageHotspot",
+                  "title": "Hotspot"
+                }
+              },
+              {
+                "name": "crop",
+                "typeDef": {
+                  "extends": "sanity.imageCrop",
+                  "title": "Crop"
+                }
+              }
+            ],
+            "fieldsets": []
+          }
+        },
+        {
+          "name": "author",
+          "typeDef": {
+            "extends": "reference",
+            "to": [
+              {
+                "name": "author"
+              }
+            ],
+            "title": "Author",
+            "fields": [
+              {
+                "__type": "hoisted",
+                "key": "post.author._ref"
+              },
+              {
+                "__type": "hoisted",
+                "key": "post.author._weak"
+              }
+            ],
+            "fieldsets": [],
+            "validation": [
+              {
+                "level": "error",
+                "rules": [
+                  {
+                    "type": "reference"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "categories",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "reference",
+                "typeDef": {
+                  "extends": "reference",
+                  "to": [
+                    {
+                      "name": "category"
+                    }
+                  ],
+                  "title": "Reference to category",
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._weak"
+                    }
+                  ],
+                  "fieldsets": [],
+                  "validation": [
+                    {
+                      "level": "error",
+                      "rules": [
+                        {
+                          "type": "reference"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "title": "Categories"
+          }
+        },
+        {
+          "name": "body",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "block",
+                "typeDef": {
+                  "extends": "block",
+                  "options": {},
+                  "fields": [
+                    {
+                      "name": "children",
+                      "typeDef": {
+                        "extends": "array",
+                        "of": [
+                          {
+                            "name": "span",
+                            "typeDef": {
+                              "extends": "span",
+                              "options": {},
+                              "fields": [
+                                {
+                                  "__type": "hoisted",
+                                  "key": "post.body.block.children.span.marks"
+                                },
+                                {
+                                  "__type": "hoisted",
+                                  "key": "post.body.block.children.span.text"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "inlineMention",
+                            "typeDef": {
+                              "extends": "object",
+                              "title": "Mention",
+                              "options": {},
+                              "fields": [
+                                {
+                                  "name": "handle",
+                                  "typeDef": {
+                                    "extends": "string",
+                                    "title": "Handle"
+                                  }
+                                }
+                              ],
+                              "orderings": [
+                                {
+                                  "name": "handle",
+                                  "title": "Handle",
+                                  "by": [
+                                    {
+                                      "field": "handle",
+                                      "direction": "asc"
+                                    }
+                                  ],
+                                  "i18n": {
+                                    "title": {
+                                      "ns": "studio",
+                                      "key": "default-orderings.handle"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ],
+                        "title": "Content"
+                      }
+                    },
+                    {
+                      "name": "style",
+                      "typeDef": {
+                        "extends": "string",
+                        "title": "Style",
+                        "options": {
+                          "list": [
+                            {
+                              "title": "Normal",
+                              "value": "normal",
+                              "i18nTitleKey": "inputs.portable-text.style.normal"
+                            },
+                            {
+                              "title": "Heading 1",
+                              "value": "h1",
+                              "i18nTitleKey": "inputs.portable-text.style.h1"
+                            },
+                            {
+                              "title": "Heading 2",
+                              "value": "h2",
+                              "i18nTitleKey": "inputs.portable-text.style.h2"
+                            },
+                            {
+                              "title": "Heading 3",
+                              "value": "h3",
+                              "i18nTitleKey": "inputs.portable-text.style.h3"
+                            },
+                            {
+                              "title": "Heading 4",
+                              "value": "h4",
+                              "i18nTitleKey": "inputs.portable-text.style.h4"
+                            },
+                            {
+                              "title": "Heading 5",
+                              "value": "h5",
+                              "i18nTitleKey": "inputs.portable-text.style.h5"
+                            },
+                            {
+                              "title": "Heading 6",
+                              "value": "h6",
+                              "i18nTitleKey": "inputs.portable-text.style.h6"
+                            },
+                            {
+                              "title": "Quote",
+                              "value": "blockquote",
+                              "i18nTitleKey": "inputs.portable-text.style.quote"
+                            }
+                          ]
+                        },
+                        "validation": [
+                          {
+                            "level": "error",
+                            "rules": [
+                              {
+                                "type": "enum",
+                                "values": [
+                                  "normal",
+                                  "h1",
+                                  "h2",
+                                  "h3",
+                                  "h4",
+                                  "h5",
+                                  "h6",
+                                  "blockquote"
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "listItem",
+                      "typeDef": {
+                        "extends": "string",
+                        "title": "List type",
+                        "options": {
+                          "list": [
+                            {
+                              "title": "Bulleted list",
+                              "value": "bullet",
+                              "i18nTitleKey": "inputs.portable-text.list-type.bullet"
+                            },
+                            {
+                              "title": "Numbered list",
+                              "value": "number",
+                              "i18nTitleKey": "inputs.portable-text.list-type.number"
+                            }
+                          ]
+                        },
+                        "validation": [
+                          {
+                            "level": "error",
+                            "rules": [
+                              {
+                                "type": "enum",
+                                "values": ["bullet", "number"]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "markDefs",
+                      "typeDef": {
+                        "extends": "array",
+                        "of": [
+                          {
+                            "name": "link",
+                            "typeDef": {
+                              "extends": "object",
+                              "title": "Link",
+                              "options": {},
+                              "fields": [
+                                {
+                                  "name": "href",
+                                  "typeDef": {
+                                    "extends": "url",
+                                    "title": "URL",
+                                    "validation": [
+                                      {
+                                        "level": "error",
+                                        "rules": [
+                                          {
+                                            "type": "uri",
+                                            "scheme": ["http", "https"]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              ],
+                              "orderings": []
+                            }
+                          }
+                        ],
+                        "title": "Mark definitions"
+                      }
+                    },
+                    {
+                      "name": "level",
+                      "typeDef": {
+                        "extends": "number",
+                        "title": "Indentation"
+                      }
+                    }
+                  ],
+                  "marks": {
+                    "decorators": [
+                      {
+                        "title": "Strong",
+                        "value": "strong",
+                        "i18nTitleKey": "inputs.portable-text.decorator.strong"
+                      },
+                      {
+                        "title": "Italic",
+                        "value": "em",
+                        "i18nTitleKey": "inputs.portable-text.decorator.emphasis"
+                      },
+                      {
+                        "title": "Code",
+                        "value": "code",
+                        "i18nTitleKey": "inputs.portable-text.decorator.code"
+                      },
+                      {
+                        "title": "Underline",
+                        "value": "underline",
+                        "i18nTitleKey": "inputs.portable-text.decorator.underline"
+                      },
+                      {
+                        "title": "Strike",
+                        "value": "strike-through",
+                        "i18nTitleKey": "inputs.portable-text.decorator.strike-through"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "title": "Body"
+          }
+        },
+        {
+          "name": "seo",
+          "typeDef": {
+            "extends": "object",
+            "title": "SEO",
+            "options": {},
+            "fields": [
+              {
+                "name": "title",
+                "typeDef": {
+                  "extends": "string",
+                  "title": "SEO title"
+                }
+              },
+              {
+                "name": "description",
+                "typeDef": {
+                  "extends": "text",
+                  "title": "Meta description"
+                }
+              },
+              {
+                "name": "ogImage",
+                "typeDef": {
+                  "extends": "image",
+                  "title": "Open Graph image",
+                  "options": {},
+                  "fields": [
+                    {
+                      "name": "asset",
+                      "typeDef": {
+                        "extends": "reference",
+                        "to": [
+                          {
+                            "name": "sanity.imageAsset"
+                          }
+                        ],
+                        "title": "Asset",
+                        "fields": [
+                          {
+                            "__type": "hoisted",
+                            "key": "post.author._ref"
+                          },
+                          {
+                            "__type": "hoisted",
+                            "key": "post.author._weak"
+                          }
+                        ],
+                        "fieldsets": [],
+                        "validation": [
+                          {
+                            "level": "error",
+                            "rules": [
+                              {
+                                "type": "reference"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "media",
+                      "typeDef": {
+                        "extends": "globalDocumentReference",
+                        "to": [
+                          {
+                            "name": "sanity.asset"
+                          }
+                        ],
+                        "title": "Media",
+                        "hidden": true,
+                        "fields": [
+                          {
+                            "__type": "hoisted",
+                            "key": "post.seo.ogImage.media._ref"
+                          },
+                          {
+                            "__type": "hoisted",
+                            "key": "post.seo.ogImage.media._weak"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "hotspot",
+                      "typeDef": {
+                        "extends": "sanity.imageHotspot",
+                        "title": "Hotspot",
+                        "hidden": true
+                      }
+                    },
+                    {
+                      "name": "crop",
+                      "typeDef": {
+                        "extends": "sanity.imageCrop",
+                        "title": "Crop",
+                        "hidden": true
+                      }
+                    }
+                  ],
+                  "fieldsets": []
+                }
+              }
+            ],
+            "orderings": [
+              {
+                "name": "title",
+                "title": "Title",
+                "by": [
+                  {
+                    "field": "title",
+                    "direction": "asc"
+                  }
+                ],
+                "i18n": {
+                  "title": {
+                    "ns": "studio",
+                    "key": "default-orderings.title"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "publishedAt",
+          "typeDef": {
+            "extends": "datetime",
+            "title": "Published at"
+          }
+        }
+      ],
+      "orderings": [
+        {
+          "name": "title",
+          "title": "Title",
+          "by": [
+            {
+              "field": "title",
+              "direction": "asc"
+            }
+          ],
+          "i18n": {
+            "title": {
+              "ns": "studio",
+              "key": "default-orderings.title"
+            }
+          }
+        }
+      ]
+    },
+    "product": {
+      "extends": "document",
+      "title": "Product",
+      "options": {},
+      "fields": [
+        {
+          "name": "title",
+          "typeDef": {
+            "extends": "string",
+            "title": "Title"
+          }
+        },
+        {
+          "name": "variants",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "variant",
+                "typeDef": {
+                  "extends": "object",
+                  "title": "Variant",
+                  "options": {},
+                  "fields": [
+                    {
+                      "name": "sku",
+                      "typeDef": {
+                        "extends": "string",
+                        "title": "SKU"
+                      }
+                    },
+                    {
+                      "name": "price",
+                      "typeDef": {
+                        "extends": "object",
+                        "title": "Price",
+                        "options": {},
+                        "fields": [
+                          {
+                            "name": "amount",
+                            "typeDef": {
+                              "extends": "number",
+                              "title": "Amount"
+                            }
+                          },
+                          {
+                            "name": "currency",
+                            "typeDef": {
+                              "extends": "string",
+                              "title": "Currency"
+                            }
+                          }
+                        ],
+                        "orderings": [
+                          {
+                            "name": "amount",
+                            "title": "Amount",
+                            "by": [
+                              {
+                                "field": "amount",
+                                "direction": "asc"
+                              }
+                            ],
+                            "i18n": {
+                              "title": {
+                                "ns": "studio",
+                                "key": "default-orderings.amount"
+                              }
+                            }
+                          },
+                          {
+                            "name": "currency",
+                            "title": "Currency",
+                            "by": [
+                              {
+                                "field": "currency",
+                                "direction": "asc"
+                              }
+                            ],
+                            "i18n": {
+                              "title": {
+                                "ns": "studio",
+                                "key": "default-orderings.currency"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "orderings": [
+                    {
+                      "name": "sku",
+                      "title": "Sku",
+                      "by": [
+                        {
+                          "field": "sku",
+                          "direction": "asc"
+                        }
+                      ],
+                      "i18n": {
+                        "title": {
+                          "ns": "studio",
+                          "key": "default-orderings.sku"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "title": "Variants"
+          }
+        },
+        {
+          "name": "tags",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "string",
+                "typeDef": {
+                  "extends": "string"
+                }
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        {
+          "name": "relatedPosts",
+          "typeDef": {
+            "extends": "array",
+            "of": [
+              {
+                "name": "reference",
+                "typeDef": {
+                  "extends": "reference",
+                  "to": [
+                    {
+                      "name": "post"
+                    }
+                  ],
+                  "title": "Reference to post",
+                  "fields": [
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._ref"
+                    },
+                    {
+                      "__type": "hoisted",
+                      "key": "post.author._weak"
+                    }
+                  ],
+                  "fieldsets": [],
+                  "validation": [
+                    {
+                      "level": "error",
+                      "rules": [
+                        {
+                          "type": "reference"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "title": "Related posts"
+          }
+        },
+        {
+          "name": "legacySku",
+          "typeDef": {
+            "extends": "string",
+            "title": "Legacy SKU",
+            "description": "DEPRECATED: use variants[].sku instead. Kept for old integrations."
+          }
+        }
+      ],
+      "orderings": [
+        {
+          "name": "title",
+          "title": "Title",
+          "by": [
+            {
+              "field": "title",
+              "direction": "asc"
+            }
+          ],
+          "i18n": {
+            "title": {
+              "ns": "studio",
+              "key": "default-orderings.title"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "hoisted": {
+    "post.author._ref": {
+      "name": "_ref",
+      "typeDef": {
+        "extends": "string",
+        "title": "Referenced document ID"
+      }
+    },
+    "post.author._weak": {
+      "name": "_weak",
+      "typeDef": {
+        "extends": "boolean",
+        "title": "Weak reference"
+      }
+    },
+    "post.seo.ogImage.media._ref": {
+      "name": "_ref",
+      "typeDef": {
+        "extends": "string",
+        "title": "Referenced document ID"
+      }
+    },
+    "post.seo.ogImage.media._weak": {
+      "name": "_weak",
+      "typeDef": {
+        "extends": "boolean",
+        "title": "Weak reference"
+      }
+    },
+    "post.body.block.children.span.marks": {
+      "name": "marks",
+      "typeDef": {
+        "extends": "array",
+        "of": [
+          {
+            "name": "string",
+            "typeDef": {
+              "extends": "string"
+            }
+          }
+        ],
+        "title": "Marks"
+      }
+    },
+    "post.body.block.children.span.text": {
+      "name": "text",
+      "typeDef": {
+        "extends": "string",
+        "title": "Text"
+      }
+    }
+  },
+  "registries": ["uEiBEqMueF97SJJIXRVlRk9QXl1d73MHdVykEFvwzAnaAVA"]
+}

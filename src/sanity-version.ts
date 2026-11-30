@@ -24,3 +24,27 @@ export function sanityVersionProblem(installed: InstalledSanity): string | undef
   if (supported) return undefined;
   return `The Studio has Sanity ${installed.version ?? ''}. sanity-schema-impact needs Sanity 3.33 or newer, the first release with \`sanity schema extract\`. Upgrade the Studio's sanity package.`;
 }
+
+/** `--base deployed` reads the Studio's schema functions, which first appear in Sanity 4.5.0. */
+const DEPLOYED_MINIMUM = '4.5.0';
+
+/**
+ * Why the Studio's Sanity can't read a deployed schema. A version at or above the minimum that
+ * still lacks the functions gets a message of its own.
+ */
+export function deployedSanityProblem(version: string | undefined): string {
+  const [minMajor, minMinor] = DEPLOYED_MINIMUM.split('.').map(Number) as [number, number];
+  const match = /^(\d+)\.(\d+)\.\d+/.exec(version ?? '');
+  if (match !== null) {
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    if (major > minMajor || (major === minMajor && minor >= minMinor)) {
+      return `The Studio's Sanity ${String(version)} doesn't export the schema functions --base deployed reads.`;
+    }
+  }
+  const found =
+    version === undefined
+      ? "The Studio's Sanity version is unknown"
+      : `The Studio has Sanity ${version}`;
+  return `${found}. --base deployed needs Sanity ${DEPLOYED_MINIMUM} or newer, the first release that exports the schema functions it reads.`;
+}

@@ -52,6 +52,7 @@
   "dependencies": {
     "@babel/parser": "^7.29.15",
     "@sanity/client": "^8.17.0",
+    "@sanity/schema-descriptor-utils": "^1.4.0",
     "groq-js": "^2.0.3"
   },
   "devDependencies": {

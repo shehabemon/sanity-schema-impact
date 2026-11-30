@@ -496,3 +496,15 @@ Checked against `fixture-dev` on 26 Nov with `sanity migrations run <id> --dry-r
 - **Output format:** a header per operation, `[patch] [<type>] <id>`, then one `└─` line per path step. Keyed paths print as `└─ [_key=="v0"]`. The header line has a trailing space.
 - **Type-check:** the generated files type-check with the fixture Studio's `tsconfig.json`, and a planted error in the same folder is reported. So the `sanity/migrate` typings are checked, not just the syntax.
 - **Not checked:** a real run. The test only uses `--dry-run`, and the tool never writes to the dataset.
+
+## 11. Stored schema descriptor round trip (`--base deployed`)
+
+Checked with Sanity 6.25.0 from the fixture Studio, against `sanity schema extract --enforce-required-fields` run on the same Studio (its output is the committed `fixtures/studio/schema.json`). The descriptor comes from `DescriptorConverter` and `schemaSummaryFromSetSynchronization`, which is what Sanity stores, then `convertToDefinition` with the manifest format, `createSchemaFromManifestTypes` and `extractSchema`, as the Sanity CLI does.
+
+- The normalised rows match exactly: 36 rows over the four document types, and `diffSchemas` returns no change in either direction.
+- The raw extracts differ in two places, and neither reaches the structural diff:
+  - A portable text block's inline types (`inlineMention`, in the block's `of`) are missing. The manifest format has no `of` for block types, so only the built-in `span` remains. The Sanity CLI goes through the same conversion, so this isn't something the tool added.
+  - `sanity.releaseMetadata` and `system.release` are missing. `normalise` drops `sanity.*` and `system.*` anyway.
+- The query check types queries against the converted base, so a query that filters on an inline block type may type differently against the deployed base than against the git base. I haven't tested that.
+- Live: the fixture dataset has no schema binding. `GET /vX/schemas/dataset/{project}.{dataset}` returns 404 `No default schema binding found for dataset ...` on both `{project}.api.sanity.io` and `api.sanity.io`, with the Viewer token. `GET /v2025-06-01/descriptors/schemas/{id}` returns 404 `Descriptor not found` for an unknown ID. So the binding and descriptor reads are verified against those responses, but not against a bound dataset.
+- Minimum Sanity: I checked the `@sanity/schema` tarballs for the exports the child calls. `createSchemaFromManifestTypes`, `extractSchema` and `DescriptorConverter` all appear first in 4.5.0. 4.4.1 has `extractSchema` but not `createSchemaFromManifestTypes`. 3.75.0 has `extractSchema` only. This is a name check in the built files, not a run on each version.

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommandResult, CommandRunner } from './process.js';
-import { redact } from './process.js';
+import { redact, scrubbedEnv } from './process.js';
 import type { MarkerLevel } from '../validation/markers.js';
 import { dirsUpTo } from '../workspace.js';
 import { isStudioVariable } from '../studio-env.js';
@@ -66,12 +66,7 @@ function childEnv(
   for (const name of Object.keys(passEnv)) {
     if (!isStudioVariable(name)) throw new Error(`${name} can't be passed to the Studio.`);
   }
-  return {
-    PATH: process.env['PATH'] ?? '',
-    HOME: process.env['HOME'] ?? '',
-    ...passEnv,
-    ...extra,
-  };
+  return scrubbedEnv({ ...passEnv, ...extra });
 }
 
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');

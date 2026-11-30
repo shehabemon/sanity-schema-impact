@@ -191,6 +191,9 @@ importers:
       '@sanity/client':
         specifier: ^8.17.0
         version: 8.17.0(vitest@5.1.2)
+      '@sanity/schema-descriptor-utils':
+        specifier: ^1.4.0
+        version: 1.4.0
       groq-js:
         specifier: ^2.0.3
         version: 2.0.3

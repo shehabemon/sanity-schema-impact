@@ -1,7 +1,11 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/cli.ts', 'src/index.ts'],
+  entry: {
+    cli: 'src/cli.ts',
+    index: 'src/index.ts',
+    'deployed-convert': 'src/deployed/convert-child.ts',
+  },
   format: ['esm'],
   dts: true,
   clean: true,
