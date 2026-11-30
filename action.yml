@@ -9,7 +9,7 @@ inputs:
     description: Studio directory inside the repository, for example studio or apps/studio.
     required: true
   base:
-    description: Branch to compare with. Defaults to the pull request base branch, or main outside pull requests.
+    description: Branch to compare with, or deployed for the schema deployed to the dataset. Defaults to the pull request base branch, or main outside pull requests.
     required: false
     default: ''
   fail-on:
@@ -87,6 +87,12 @@ runs:
         BASE_INPUT: ${{ inputs.base }}
       run: |
         set -eu
+        if [ "$BASE_INPUT" = "deployed" ]; then
+          # The deployed schema has no branch to fetch. The CLI reads it from the dataset.
+          echo "ref=deployed" >> "$GITHUB_OUTPUT"
+          echo "name=deployed schema" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         branch="$BASE_INPUT"
         if [ -z "$branch" ]; then
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then

@@ -572,6 +572,21 @@ describe('action workspace input', () => {
   );
 });
 
+describe('action base input', () => {
+  it(
+    'compares with the deployed schema, and fetches no branch for it',
+    async () => {
+      const deployed = await runAction({ event: 'push', inputs: { base: 'deployed' } });
+      const resolve = deployed.steps.find((step) => step.name === 'Resolve the base branch');
+      expect(resolve?.code).toBe(0);
+      const flag = deployed.argv.indexOf('--base');
+      expect(deployed.argv[flag + 1]).toBe('deployed');
+      expect(deployed.argv).toContain('deployed schema');
+    },
+    LONG,
+  );
+});
+
 describe('action queries input', () => {
   it(
     'forwards the folders to the CLI, and passes nothing when the input is empty',
