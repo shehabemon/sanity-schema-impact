@@ -1,13 +1,21 @@
 /**
- * Variables a Studio reads at load time. They're the only ones `--pass-env` may name, so a
- * Sanity or GitHub token can't reach the Studio's code through that flag.
+ * Prefixes of variables that are public by design: Sanity bundles `SANITY_STUDIO_*` into the
+ * Studio, and Next.js, Astro, SvelteKit and Vite ship theirs to the browser. They're the only
+ * ones `--pass-env` may name, so a Sanity or GitHub token can't reach the Studio's code through
+ * that flag. An embedded Studio often reads its project ID from `NEXT_PUBLIC_SANITY_PROJECT_ID`.
  */
-export const STUDIO_ENV_PREFIX = 'SANITY_STUDIO_';
+export const PUBLIC_ENV_PREFIXES = ['SANITY_STUDIO_', 'NEXT_PUBLIC_', 'PUBLIC_', 'VITE_'] as const;
 
-const PASSABLE = /^SANITY_STUDIO_[A-Za-z0-9_]+$/;
+const PASSABLE = new RegExp(`^(${PUBLIC_ENV_PREFIXES.join('|')})[A-Za-z0-9_]+$`);
 
 export function isStudioVariable(name: string): boolean {
   return PASSABLE.test(name);
+}
+
+function prefixList(): string {
+  const prefixes = [...PUBLIC_ENV_PREFIXES];
+  const last = prefixes.pop();
+  return `${prefixes.join(', ')} or ${last}`;
 }
 
 /** Parses the `--pass-env` value into variable names. Unset or blank means none. */
@@ -20,7 +28,7 @@ export function parsePassEnv(value: string | undefined): string[] {
   for (const name of names) {
     if (!isStudioVariable(name)) {
       throw new Error(
-        `--pass-env only takes variable names that start with ${STUDIO_ENV_PREFIX}, such as ${STUDIO_ENV_PREFIX}ID.`,
+        `--pass-env only takes public variable names that start with ${prefixList()}, such as NEXT_PUBLIC_SANITY_PROJECT_ID.`,
       );
     }
   }

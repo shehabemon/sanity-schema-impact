@@ -194,10 +194,10 @@ describe('parseCliArgs --pass-env', () => {
     expect(parsed.kind === 'run' && 'passEnv' in parsed.options).toBe(false);
   });
 
-  it('refuses a name outside the SANITY_STUDIO_ prefix', () => {
+  it('refuses a name without a public prefix', () => {
     expect(() =>
       parseCliArgs(['--studio', 'apps/sanity', '--pass-env', 'SANITY_AUTH_TOKEN']),
-    ).toThrow('--pass-env only takes variable names that start with SANITY_STUDIO_');
+    ).toThrow('--pass-env only takes public variable names that start with SANITY_STUDIO_');
   });
 });
 

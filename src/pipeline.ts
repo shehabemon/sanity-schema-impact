@@ -49,7 +49,7 @@ export interface PipelineOptions {
   readonly scratchRoot?: string;
   /** Labels for the report. They don't change what is checked out or compared. */
   readonly display?: DisplayNames;
-  /** `SANITY_STUDIO_*` variables handed to both Sanity child processes. */
+  /** Public Studio variables handed to both Sanity child processes. */
   readonly passEnv?: Readonly<Record<string, string>>;
   /** The Studio workspace to check, for a Studio with more than one. Used on both sides. */
   readonly workspace?: string;

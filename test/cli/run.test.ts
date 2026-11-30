@@ -216,7 +216,7 @@ describe('runCli', () => {
     expect(err.join('')).toBe('SANITY_STUDIO_ID is named in --pass-env but not set.\n');
   });
 
-  it('exits 2 for a --pass-env name outside the Studio prefix, before anything runs', async () => {
+  it('exits 2 for a --pass-env name without a public prefix, before anything runs', async () => {
     const env = {
       SANITY_STUDIO_PROJECT_ID: 'p',
       SANITY_STUDIO_DATASET: 'd',
@@ -224,7 +224,7 @@ describe('runCli', () => {
     };
     const { deps, err } = harness(env);
     expect(await runCli(['--studio', '.', '--pass-env', 'GITHUB_TOKEN'], deps)).toBe(2);
-    expect(err.join('')).toContain('--pass-env only takes variable names');
+    expect(err.join('')).toContain('--pass-env only takes public variable names');
   });
 });
 

@@ -25,7 +25,7 @@ inputs:
     required: false
     default: 'false'
   pass-env:
-    description: Comma-separated SANITY_STUDIO_* variables for the Studio's Sanity processes, for example SANITY_STUDIO_ID. Other names are refused.
+    description: Comma-separated public variables for the Studio's Sanity processes, for example NEXT_PUBLIC_SANITY_PROJECT_ID. Only SANITY_STUDIO_*, NEXT_PUBLIC_*, PUBLIC_* and VITE_* names are accepted.
     required: false
     default: ''
   workspace:

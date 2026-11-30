@@ -86,7 +86,7 @@ Options:
   --queries <dirs>      Comma-separated app folders whose GROQ queries are checked against the change
   --migrations          Write migration scaffolds to <studio>/migrations
   --migrations-dir <dir> Write migration scaffolds to <dir> (turns --migrations on)
-  --pass-env <names>    Comma-separated SANITY_STUDIO_* variables passed to the Studio's Sanity processes
+  --pass-env <names>    Comma-separated public variables (SANITY_STUDIO_*, NEXT_PUBLIC_*, PUBLIC_*, VITE_*) for the Studio's Sanity processes
   -h, --help            Show this help
   -v, --version         Show the version
 

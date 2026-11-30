@@ -24,7 +24,7 @@ export interface ValidateStudioOptions {
   readonly runner: CommandRunner;
   readonly reader: SanityReader;
   readonly timeoutMs?: number;
-  /** `SANITY_STUDIO_*` variables from `--pass-env`. */
+  /** Public Studio variables from `--pass-env`. */
   readonly passEnv?: Readonly<Record<string, string>>;
   /** The workspace whose schema validates the documents, for a Studio with more than one. */
   readonly workspace?: string;

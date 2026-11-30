@@ -21,7 +21,7 @@ Everything the [README](../README.md) leaves out: every Action input, every CLI 
 | `fail-on`         | `''`                  | Rules that fail the step, as in the CLI. Empty uses the CLI defaults. `none` makes the check report-only.                                                                                                |
 | `skip-validation` | `false`               | Skip the validation diff.                                                                                                                                                                                |
 | `install`         | `false`               | Run `pnpm install --frozen-lockfile` at the repository root before the check. pnpm must be set up already.                                                                                               |
-| `pass-env`        | `''`                  | `SANITY_STUDIO_*` variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.                                                                                              |
+| `pass-env`        | `''`                  | Public variables for the Studio's Sanity processes, as in `--pass-env`. Other names are refused.                                                                                                         |
 | `workspace`       | `''`                  | Studio workspace to check, as in `--workspace`. Needed when `sanity.config.ts` defines more than one.                                                                                                    |
 | `queries`         | `''`                  | Comma-separated app folders whose GROQ queries are checked, as in `--queries`. See [Query check](#query-check).                                                                                          |
 | `comment`         | `true`                | Create or update the pull request comment. Only on `pull_request` events.                                                                                                                                |
@@ -87,7 +87,7 @@ It needs a Viewer token in `SANITY_AUTH_TOKEN`, and a project and dataset from `
 | `--format <format>`      | `table` (default), `md` for a PR comment, or `json`.                                                            |
 | `--fail-on <rules>`      | Comma-separated rules that make the exit code 1. Default `data-loss,newly-required,validation-error`.           |
 | `--skip-validation`      | Skip the validation diff. Only the structural diff and the counts run.                                          |
-| `--pass-env <names>`     | Comma-separated `SANITY_STUDIO_*` variables passed to the Studio's Sanity processes. Other names are refused.   |
+| `--pass-env <names>`     | Comma-separated public variables passed to the Studio's Sanity processes. See below.                            |
 | `--project`, `--dataset` | Override the Sanity project and dataset. `--dataset production,staging` checks several datasets in one run.     |
 | `--workspace <name>`     | Studio workspace to check. Needed when the Studio config defines more than one. See below.                      |
 | `--queries <dirs>`       | Comma-separated app folders whose GROQ queries are checked against the change. See [Query check](#query-check). |
@@ -103,6 +103,25 @@ Exit codes: 0 when no rule matched, 1 when one did, 2 for a usage or runtime err
 The base is checked out as a detached git worktree at the base ref's commit, which has none of the head's untracked files. So the CLI links the head's `node_modules` folders and its `.env` files into the base for the run, and removes the links afterwards. A variable the Studio reads at load time that the CLI doesn't set has to be named with `--pass-env`.
 
 The head is the current checkout, including uncommitted Studio edits. The report shows the last commit's SHA, followed by "+ uncommitted changes". `NO_COLOR` turns off the table colours.
+
+### Variables the Studio reads
+
+The Studio's Sanity processes get a clean environment: `PATH`, `HOME`, the project and dataset as `SANITY_STUDIO_PROJECT_ID` and `SANITY_STUDIO_DATASET`, and the token for the validation run only, so no other secret reaches Studio code by accident. A Studio config that reads another variable at load time needs it named in `--pass-env`. Only public names are accepted, the ones frameworks already ship to the browser: `SANITY_STUDIO_*`, `NEXT_PUBLIC_*`, `PUBLIC_*` (Astro, SvelteKit) and `VITE_*`. A Studio embedded in a Next.js app usually reads `NEXT_PUBLIC_SANITY_PROJECT_ID` and `NEXT_PUBLIC_SANITY_DATASET`, so it needs both:
+
+```yaml
+- uses: shehabemon/sanity-schema-impact@v0
+  env:
+    SANITY_AUTH_TOKEN: ${{ secrets.SANITY_AUTH_TOKEN }}
+    SANITY_STUDIO_PROJECT_ID: abc123xy
+    SANITY_STUDIO_DATASET: production
+    NEXT_PUBLIC_SANITY_PROJECT_ID: abc123xy
+    NEXT_PUBLIC_SANITY_DATASET: production
+  with:
+    studio: apps/web # the folder with sanity.config.ts and sanity.cli.ts
+    pass-env: NEXT_PUBLIC_SANITY_PROJECT_ID,NEXT_PUBLIC_SANITY_DATASET
+```
+
+Locally, a `.env` or `.env.local` file in the Studio folder works too, because the Sanity CLI reads it.
 
 ### Several datasets in one run
 

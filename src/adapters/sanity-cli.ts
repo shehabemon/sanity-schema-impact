@@ -144,7 +144,7 @@ export interface ExtractOptions {
   /** Studios read these at load time, so the resolved values are passed on. */
   readonly projectId: string;
   readonly dataset: string;
-  /** `SANITY_STUDIO_*` variables from `--pass-env`. */
+  /** Public Studio variables from `--pass-env`. */
   readonly passEnv?: Readonly<Record<string, string>>;
   /** The workspace to extract, for a Studio with more than one. */
   readonly workspace?: string;
@@ -189,7 +189,7 @@ export interface ValidationOptions {
   readonly level: MarkerLevel;
   readonly runner: CommandRunner;
   readonly timeoutMs?: number;
-  /** `SANITY_STUDIO_*` variables from `--pass-env`. */
+  /** Public Studio variables from `--pass-env`. */
   readonly passEnv?: Readonly<Record<string, string>>;
   /** The workspace whose schema validates the documents, for a Studio with more than one. */
   readonly workspace?: string;

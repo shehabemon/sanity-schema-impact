@@ -15,10 +15,29 @@ describe('parsePassEnv', () => {
     ]);
   });
 
-  it('accepts only names with the SANITY_STUDIO_ prefix', () => {
+  it('accepts only names with a public prefix', () => {
     expect(() => parsePassEnv('SANITY_STUDIO_ID,SANITY_AUTH_TOKEN')).toThrow(
-      '--pass-env only takes variable names that start with SANITY_STUDIO_, such as SANITY_STUDIO_ID.',
+      '--pass-env only takes public variable names that start with SANITY_STUDIO_, NEXT_PUBLIC_, PUBLIC_ or VITE_, such as NEXT_PUBLIC_SANITY_PROJECT_ID.',
     );
+  });
+
+  it('accepts the public prefixes of Next.js, Astro, SvelteKit and Vite', () => {
+    expect(
+      parsePassEnv(
+        'NEXT_PUBLIC_SANITY_PROJECT_ID,PUBLIC_SANITY_DATASET,VITE_SANITY_PROJECT_ID,SANITY_STUDIO_ID',
+      ),
+    ).toEqual([
+      'NEXT_PUBLIC_SANITY_PROJECT_ID',
+      'PUBLIC_SANITY_DATASET',
+      'VITE_SANITY_PROJECT_ID',
+      'SANITY_STUDIO_ID',
+    ]);
+  });
+
+  it('refuses a bare prefix and private names that look close', () => {
+    expect(() => parsePassEnv('NEXT_PUBLIC_')).toThrow('start with SANITY_STUDIO_');
+    expect(() => parsePassEnv('NEXT_SANITY_TOKEN')).toThrow('start with SANITY_STUDIO_');
+    expect(() => parsePassEnv('SANITY_API_READ_TOKEN')).toThrow('start with SANITY_STUDIO_');
   });
 
   it('keeps the rejected value out of the message', () => {
@@ -48,8 +67,10 @@ describe('parsePassEnv', () => {
 });
 
 describe('isStudioVariable', () => {
-  it('is true only for names in the SANITY_STUDIO_ family', () => {
+  it('is true only for names with a public prefix', () => {
     expect(isStudioVariable('SANITY_STUDIO_DATASET')).toBe(true);
+    expect(isStudioVariable('NEXT_PUBLIC_SANITY_DATASET')).toBe(true);
+    expect(isStudioVariable('next_public_sanity_dataset')).toBe(false);
     expect(isStudioVariable('SANITY_AUTH_TOKEN')).toBe(false);
     expect(isStudioVariable('sanity_studio_id')).toBe(false);
   });
