@@ -36,6 +36,10 @@ inputs:
     description: Comma-separated app folders, for example apps/web. Their GROQ queries are checked against the schema change.
     required: false
     default: ''
+  allow-label:
+    description: Pull request label that lets failed rules pass, for a change the team accepts, for example schema-change-approved. The report still lists them.
+    required: false
+    default: ''
   comment:
     description: Create or update the pull request comment. Only runs on pull_request events.
     required: false
@@ -141,6 +145,7 @@ runs:
         PASS_ENV: ${{ inputs.pass-env }}
         WORKSPACE: ${{ inputs.workspace }}
         QUERIES: ${{ inputs.queries }}
+        ALLOW_LABEL: ${{ inputs.allow-label }}
       run: |
         set -u
         args=(--base "$BASE_REF" --base-name "$BASE_NAME" --studio "$STUDIO" --format md)
@@ -162,6 +167,16 @@ runs:
         fi
         if [ -n "$QUERIES" ]; then
           args+=(--queries "$QUERIES")
+        fi
+        # The event payload holds the pull request's labels as they were when the run started.
+        if [ -n "$ALLOW_LABEL" ] && [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+          if node -e '
+            const event = JSON.parse(require("node:fs").readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+            const labels = event.pull_request?.labels ?? [];
+            process.exit(labels.some((label) => label.name === process.env.ALLOW_LABEL) ? 0 : 1);
+          '; then
+            args+=(--accepted-label "$ALLOW_LABEL")
+          fi
         fi
         # The exit code is read below, after the report is saved, so a failing rule doesn't stop the steps after it.
         set +e
