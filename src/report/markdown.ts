@@ -9,6 +9,7 @@ import {
   type RefInfo,
   type Report,
 } from './model.js';
+import type { ImpactResult } from '../impact/run.js';
 import type { MarkerGroup } from '../validation/diff.js';
 import {
   describeFinding,
@@ -21,6 +22,12 @@ import type { QueryCheck } from '../queries/evaluate.js';
 
 /** The Action looks for this line to find and update its own comment. */
 export const COMMENT_MARKER = '<!-- sanity-schema-impact -->';
+
+/** The second line of a comment with nothing to show. The Action doesn't create a comment for it. */
+export const NOTHING_TO_REPORT = '<!-- sanity-schema-impact: nothing to report -->';
+
+const MIGRATIONS_NOTE =
+  'To clean up what the change leaves behind, run the CLI locally with `--migrations`. It writes migration files for you to review ([how](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#migration-scaffolds)).';
 
 /**
  * The marker for one check. Each workspace gets its own comment, and a check against the deployed
@@ -197,6 +204,33 @@ function ruleText(report: Report, list: RuleList): string {
     .join('; ');
 }
 
+/** Problems the change fixed, which the report shows too. Zero when validation was skipped. */
+function fixedCount(report: Report): number {
+  return 'introduced' in report.validation ? report.validation.resolvedCount : 0;
+}
+
+/**
+ * True when no dataset has a change, a visible validation group or a fixed problem, and no query is
+ * affected. Such a report has nothing worth a comment.
+ */
+export function nothingToReport(report: Report): boolean {
+  return (
+    (report.queries?.affected.length ?? 0) === 0 &&
+    datasetReports(report).every(
+      (each) =>
+        each.changes.length === 0 && visibleGroups(each).length === 0 && fixedCount(each) === 0,
+    )
+  );
+}
+
+/** Removing a field, renaming it or deleting a type leaves data behind, and a migration can clean it up. */
+function leavesDataBehind(result: ImpactResult): boolean {
+  if (!('published' in result)) return false;
+  if (result.published + result.drafts + result.versions === 0) return false;
+  const kind = result.change.kind;
+  return kind === 'removed-field' || kind === 'possible-rename' || kind === 'removed-type';
+}
+
 function resultLines(report: Report): string[] {
   const lines = [
     report.failures.length === 0
@@ -260,6 +294,7 @@ export function toMarkdown(report: Report): string {
       // A git base always has a commit. A base without one is the deployed schema.
       deployed: report.base.sha === undefined,
     }),
+    ...(nothingToReport(report) ? [NOTHING_TO_REPORT] : []),
     '## Schema impact',
     '',
     `${refText(report.base)} to ${refText(report.head)}, ${targetText(report)}.`,
@@ -268,6 +303,9 @@ export function toMarkdown(report: Report): string {
     '### Result',
     '',
     ...resultLines(report),
+    ...(datasetReports(report).some((each) => each.changes.some(leavesDataBehind))
+      ? ['', MIGRATIONS_NOTE]
+      : []),
   ];
   return `${lines.join('\n')}\n`;
 }

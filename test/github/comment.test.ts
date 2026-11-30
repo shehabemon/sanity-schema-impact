@@ -220,6 +220,28 @@ describe('upsertComment', () => {
     });
   });
 
+  it('does not create a comment for a report with nothing to report', async () => {
+    const { fetch, calls } = fakeGitHub(() => json([]));
+    const body = `${MARKER}\n<!-- sanity-schema-impact: nothing to report -->\n## Schema impact\n`;
+
+    const result = await upsertComment({ ...base, body, fetch });
+
+    expect(result).toEqual({ action: 'skipped' });
+    expect(calls.map((call) => call.method)).toEqual(['GET']);
+  });
+
+  it('updates an existing comment with a report that has nothing to report', async () => {
+    const { fetch, calls } = fakeGitHub((call) =>
+      call.method === 'GET' ? json([comment(4, `${MARKER}\nold report`)]) : json({ id: 4 }),
+    );
+    const body = `${MARKER}\n<!-- sanity-schema-impact: nothing to report -->\n## Schema impact\n`;
+
+    const result = await upsertComment({ ...base, body, fetch });
+
+    expect(result).toEqual({ action: 'updated', id: 4 });
+    expect(calls[1]).toMatchObject({ method: 'PATCH', body: { body } });
+  });
+
   it('updates the marked comment in place', async () => {
     const { fetch, calls } = fakeGitHub((call) =>
       call.method === 'GET'

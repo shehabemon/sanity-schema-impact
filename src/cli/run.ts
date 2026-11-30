@@ -315,6 +315,10 @@ async function runComment(file: string, deps: RunDeps): Promise<number> {
       fetch: deps.fetch,
       ...(apiUrl === '' ? {} : { apiUrl }),
     });
+    if (result.action === 'skipped') {
+      deps.stdout.write('Nothing to report, so no comment was created.\n');
+      return 0;
+    }
     const verb = result.action === 'created' ? 'Created' : 'Updated';
     const where = `${target.owner}/${target.repo}#${String(target.number)}`;
     deps.stdout.write(`${verb} comment ${String(result.id)} on ${where}.\n`);

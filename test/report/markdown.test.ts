@@ -558,3 +558,115 @@ describe('toMarkdown with the deployed schema as the base', () => {
     expect(text).toContain('Validation skipped: The validation diff needs a git base.');
   });
 });
+
+const MIGRATIONS_NOTE =
+  'To clean up what the change leaves behind, run the CLI locally with `--migrations`. It writes migration files for you to review ([how](https://github.com/shehabemon/sanity-schema-impact/blob/main/docs/reference.md#migration-scaffolds)).';
+const NOTHING_TO_REPORT = '<!-- sanity-schema-impact: nothing to report -->';
+
+describe('toMarkdown next steps', () => {
+  it('suggests migrations when a removed field still has documents', () => {
+    expect(toMarkdown(buildReport(input({ impact: [removed] })))).toContain(MIGRATIONS_NOTE);
+  });
+
+  it('suggests migrations for a possible rename and for a removed type', () => {
+    const rename: ImpactResult = {
+      change: {
+        kind: 'possible-rename',
+        docType: 'post',
+        from: 'featuredImage',
+        to: 'heroImage',
+        before: field,
+        after: field,
+      },
+      published: 3,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    const deleted: ImpactResult = {
+      change: { kind: 'removed-type', docType: 'category' },
+      published: 2,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    expect(toMarkdown(buildReport(input({ impact: [rename] })))).toContain(MIGRATIONS_NOTE);
+    expect(toMarkdown(buildReport(input({ impact: [deleted] })))).toContain(MIGRATIONS_NOTE);
+  });
+
+  it('leaves the suggestion out when the removed field has no documents', () => {
+    const none: ImpactResult = { ...removed, published: 0, drafts: 0, versions: 0 };
+    expect(toMarkdown(buildReport(input({ impact: [none] })))).not.toContain(MIGRATIONS_NOTE);
+  });
+
+  it('leaves the suggestion out for changes a migration cannot clean up', () => {
+    const required: ImpactResult = {
+      change: {
+        kind: 'newly-required',
+        docType: 'post',
+        path: 'slug',
+        before: field,
+        after: { ...field, required: true },
+      },
+      published: 4,
+      drafts: 0,
+      versions: 0,
+      sample: [],
+    };
+    expect(toMarkdown(buildReport(input({ impact: [required] })))).not.toContain(MIGRATIONS_NOTE);
+  });
+
+  it('puts the suggestion after the result', () => {
+    const text = toMarkdown(buildReport(input({ impact: [removed] })));
+    expect(text.indexOf(MIGRATIONS_NOTE)).toBeGreaterThan(text.indexOf('### Result'));
+  });
+});
+
+describe('toMarkdown nothing to report', () => {
+  it('adds the nothing-to-report line under the marker when the report is empty', () => {
+    const lines = toMarkdown(buildReport(input())).split('\n');
+
+    expect(lines[0]).toBe('<!-- sanity-schema-impact -->');
+    expect(lines[1]).toBe(NOTHING_TO_REPORT);
+  });
+
+  it('leaves the line out when a schema change is listed, even one with no documents', () => {
+    const quiet: ImpactResult = { ...removed, published: 0, drafts: 0, versions: 0 };
+    expect(toMarkdown(buildReport(input({ impact: [quiet] })))).not.toContain(NOTHING_TO_REPORT);
+  });
+
+  it('leaves the line out when a validation group is visible', () => {
+    const report = buildReport(input({ validation: { introduced: [group()], resolvedCount: 0 } }));
+    expect(toMarkdown(report)).not.toContain(NOTHING_TO_REPORT);
+  });
+
+  it('leaves the line out when problems were fixed', () => {
+    const report = buildReport(input({ validation: { introduced: [], resolvedCount: 2 } }));
+    expect(toMarkdown(report)).not.toContain(NOTHING_TO_REPORT);
+  });
+
+  it('leaves the line out when a query is affected', () => {
+    const affected = {
+      name: 'postQuery',
+      file: 'web/lib/queries.ts',
+      line: 5,
+      findings: [{ path: 'slug', kind: 'type-changed', before: 'an object', after: 'a string' }],
+    } as const;
+    const report = buildReport(
+      input({ queries: { checked: 1, affected: [affected], skipped: [] } }),
+    );
+    expect(toMarkdown(report)).not.toContain(NOTHING_TO_REPORT);
+  });
+
+  it('keeps the line out when another dataset has something to show', () => {
+    const first = buildReport(input());
+    const report = {
+      ...first,
+      datasets: [
+        { ...first, dataset: 'fixture', changes: [], failures: [], warnings: [] },
+        { ...first, dataset: 'staging', changes: [removed], failures: [], warnings: [] },
+      ],
+    };
+    expect(toMarkdown(report)).not.toContain(NOTHING_TO_REPORT);
+  });
+});

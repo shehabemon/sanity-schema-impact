@@ -88,6 +88,24 @@ describe('runCli comment', () => {
     expect(err.join('')).toContain('::warning::');
   });
 
+  it('says no comment was created when the report has nothing to report', async () => {
+    const { eventPath, reportPath } = await files(PR_EVENT);
+    await writeFile(
+      reportPath,
+      '<!-- sanity-schema-impact -->\n<!-- sanity-schema-impact: nothing to report -->\n## Schema impact\n',
+    );
+    const calls: string[] = [];
+    const fetch: FetchLike = (url, init) => {
+      calls.push(`${String(init?.method)} ${url}`);
+      return Promise.resolve(Response.json([]));
+    };
+    const { deps, out } = harness(env(eventPath), false, fetch);
+
+    expect(await runCli(['comment', '--file', reportPath], deps)).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(out.join('')).toBe('Nothing to report, so no comment was created.\n');
+  });
+
   it('creates the comment on the pull request named in the event', async () => {
     const { eventPath, reportPath } = await files(PR_EVENT);
     const calls: string[] = [];

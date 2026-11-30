@@ -1,5 +1,5 @@
 import { redact } from '../adapters/process.js';
-import { COMMENT_MARKER } from '../report/markdown.js';
+import { COMMENT_MARKER, NOTHING_TO_REPORT } from '../report/markdown.js';
 
 /** GitHub rejects issue comment bodies longer than this. */
 export const COMMENT_BODY_LIMIT = 65_536;
@@ -45,10 +45,11 @@ export interface UpsertOptions {
   readonly fetch?: FetchLike;
 }
 
-export interface UpsertResult {
-  readonly action: 'created' | 'updated';
-  readonly id: number;
-}
+/**
+ * `skipped` means the body has nothing to report and no comment existed, so none was created.
+ */
+export type UpsertResult =
+  { readonly action: 'created' | 'updated'; readonly id: number } | { readonly action: 'skipped' };
 
 interface ApiReply {
   readonly data: unknown;
@@ -217,6 +218,7 @@ export async function upsertComment(options: UpsertOptions): Promise<UpsertResul
     );
     return { action: 'updated', id: updated.id };
   }
+  if (body.split('\n', 2)[1]?.trimEnd() === NOTHING_TO_REPORT) return { action: 'skipped' };
   const created = parseComment(
     (await call('POST', `${repoPath}/issues/${String(number)}/comments`, { body })).data,
   );
