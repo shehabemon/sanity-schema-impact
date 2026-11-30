@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CommandOptions, CommandResult } from '../../src/adapters/process.js';
-import { extractSchema, runValidation, sanityBinary } from '../../src/adapters/sanity-cli.js';
+import {
+  extractSchema,
+  runValidation,
+  sanityBinary,
+  WorkspaceError,
+} from '../../src/adapters/sanity-cli.js';
 
 const token = 'viewer-token-for-test';
 let studioDir: string;
@@ -149,6 +154,75 @@ describe('extractSchema', () => {
       SANITY_STUDIO_PROJECT_ID: 'proj1',
       SANITY_STUDIO_DATASET: 'fixture',
     });
+  });
+
+  it('names the workspace when one is given', async () => {
+    const { runner, calls } = fakeRunner({});
+    await extractSchema({
+      studioDir,
+      repoRoot: scratch,
+      runner,
+      outputPath: join(scratch, 'out.json'),
+      projectId: 'proj1',
+      dataset: 'fixture',
+      workspace: 'staging',
+    });
+
+    expect(calls[0]?.args).toEqual([
+      'schema',
+      'extract',
+      '--enforce-required-fields',
+      '--path',
+      join(scratch, 'out.json'),
+      '--workspace',
+      'staging',
+    ]);
+  });
+
+  it('asks for --workspace when the Studio has several, listing them', async () => {
+    // Real stderr from Sanity 6.25, colour codes and wrapped lines included.
+    const stderr =
+      '- Extracting schema with enforced required fields\n' +
+      '\u001b[31m✖\u001b[39m Failed to extract schema with enforced required fields\n' +
+      ' ›   Error: Multiple workspaces found. Please specify which workspace to use \n' +
+      " ›   with '--workspace' or with the schemaExtraction.workspace config prop. \n" +
+      ' ›   Available workspaces: production, staging\n';
+    const { runner } = fakeRunner({ code: 1, stderr });
+    const run = extractSchema({
+      studioDir,
+      repoRoot: scratch,
+      runner,
+      outputPath: join(scratch, 'x.json'),
+      projectId: 'proj1',
+      dataset: 'fixture',
+    });
+
+    await expect(run).rejects.toThrow(WorkspaceError);
+    await expect(run).rejects.toThrow(
+      'The Studio has more than one workspace (production, staging). Choose one with --workspace <name>, or the workspace input of the Action.',
+    );
+  });
+
+  it('says which workspaces exist when the named one is missing', async () => {
+    const stderr =
+      '\u001b[31m✖\u001b[39m Failed to extract schema with enforced required fields\n' +
+      ' ›   Error: Could not find "nope" workspace. Available workspaces: production, \n' +
+      ' ›   staging\n';
+    const { runner } = fakeRunner({ code: 1, stderr });
+    const run = extractSchema({
+      studioDir,
+      repoRoot: scratch,
+      runner,
+      outputPath: join(scratch, 'x.json'),
+      projectId: 'proj1',
+      dataset: 'fixture',
+      workspace: 'nope',
+    });
+
+    await expect(run).rejects.toMatchObject({ kind: 'missing', workspace: 'nope' });
+    await expect(run).rejects.toThrow(
+      'The Studio has no workspace named "nope". Its workspaces are production, staging.',
+    );
   });
 
   it('throws with the tail of stderr when the extract fails', async () => {

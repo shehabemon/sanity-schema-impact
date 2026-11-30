@@ -36,16 +36,24 @@ function git(args: string[]): string {
 
 interface FakeOptions {
   failBaseExtract?: boolean;
+  /** The base Studio lacks the workspace, as when a pull request adds it. */
+  baseLacksWorkspace?: string;
+  calls?: CommandOptions[];
 }
 
 /** Real git, real schema diff. The Sanity CLI and the dataset are faked. */
 function fakeCli(options: FakeOptions = {}): CommandRunner {
   return async (call: CommandOptions): Promise<CommandResult> => {
     if (call.cmd === 'git') return runCommand(call);
+    options.calls?.push(call);
     const isHead = call.cwd === studio;
     if (call.args[0] === 'schema') {
       if (!isHead && options.failBaseExtract) {
         return { code: 2, stdout: '', stderr: 'Failed to extract' };
+      }
+      if (!isHead && options.baseLacksWorkspace !== undefined) {
+        const stderr = ` ›   Error: Could not find "${options.baseLacksWorkspace}" workspace. Available workspaces: production\n`;
+        return { code: 1, stdout: '', stderr };
       }
       const out = call.args[call.args.indexOf('--path') + 1] ?? '';
       await copyFile(isHead ? removedFieldAfter : removedFieldBefore, out);
@@ -169,6 +177,42 @@ describe('runPipeline', () => {
     await expect(
       runPipeline(options(cleanup, { skipValidation: true }, { failBaseExtract: true })),
     ).rejects.toThrow('sanity schema extract exited with code 2');
+    await cleanup.run();
+
+    expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);
+  });
+
+  it('runs every Sanity command on the workspace it is given', async () => {
+    const cleanup = createCleanup();
+    const calls: CommandOptions[] = [];
+    const report = await runPipeline({
+      ...options(cleanup, {}, { calls }),
+      workspace: 'staging',
+    });
+    await cleanup.run();
+
+    expect(calls.map((call) => call.args[0])).toEqual([
+      'schema',
+      'schema',
+      'documents',
+      'documents',
+    ]);
+    for (const call of calls) {
+      expect(call.args.slice(-2)).toEqual(['--workspace', 'staging']);
+    }
+    expect(report.workspace).toBe('staging');
+  });
+
+  it('explains a workspace that the base branch does not have yet', async () => {
+    const cleanup = createCleanup();
+    await expect(
+      runPipeline({
+        ...options(cleanup, { skipValidation: true }, { baseLacksWorkspace: 'staging' }),
+        workspace: 'staging',
+      }),
+    ).rejects.toThrow(
+      'main has no workspace named "staging", so there is nothing to compare it with. Its workspaces are production.',
+    );
     await cleanup.run();
 
     expect(git(['worktree', 'list']).split('\n')).toHaveLength(1);

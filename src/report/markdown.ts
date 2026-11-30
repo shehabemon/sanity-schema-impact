@@ -13,6 +13,21 @@ import type { MarkerGroup } from '../validation/diff.js';
 /** The Action looks for this line to find and update its own comment. */
 export const COMMENT_MARKER = '<!-- sanity-schema-impact -->';
 
+/**
+ * The marker for one workspace. Each workspace gets its own comment, so two checks on the same
+ * pull request don't overwrite each other. No workspace keeps the plain marker.
+ */
+export function commentMarker(workspace?: string): string {
+  return workspace === undefined
+    ? COMMENT_MARKER
+    : `<!-- sanity-schema-impact workspace=${workspace} -->`;
+}
+
+function targetText(report: Report): string {
+  const workspace = report.workspace === undefined ? '' : `, workspace \`${report.workspace}\``;
+  return `project \`${report.projectId}\`, dataset \`${report.dataset}\`${workspace}`;
+}
+
 const MAX_GROUP_ROWS = 25;
 const MAX_MESSAGE_LENGTH = 160;
 const SPECIAL_CHARACTERS = /[\\`*_[\]<>|~]/g;
@@ -126,10 +141,10 @@ function resultLine(report: Report): string {
 /** The PR comment body. It holds no timestamp, so the same inputs give the same text. */
 export function toMarkdown(report: Report): string {
   const lines = [
-    COMMENT_MARKER,
+    commentMarker(report.workspace),
     '## Schema impact',
     '',
-    `${refText(report.base)} to ${refText(report.head)}, project \`${report.projectId}\`, dataset \`${report.dataset}\`.`,
+    `${refText(report.base)} to ${refText(report.head)}, ${targetText(report)}.`,
     '',
     '### Structure',
     '',

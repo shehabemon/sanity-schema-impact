@@ -4,6 +4,7 @@ import {
   TRUNCATION_NOTE,
   fitCommentBody,
   findMarkedComment,
+  markerOf,
   nextPageUrl,
   readPullRequestContext,
   upsertComment,
@@ -104,6 +105,24 @@ describe('findMarkedComment', () => {
 
     expect(findMarkedComment(comments, MARKER, 'octo')?.id).toBe(1);
     expect(findMarkedComment(comments, MARKER, 'someone-else')).toBeUndefined();
+  });
+});
+
+describe('markerOf', () => {
+  it('uses the plain marker for a report on the Studio default workspace', () => {
+    expect(markerOf(`${MARKER}\n## Schema impact`)).toBe(MARKER);
+  });
+
+  it("takes a workspace marker from the report's first line", () => {
+    const marker = '<!-- sanity-schema-impact workspace=staging -->';
+
+    expect(markerOf(`${marker}\n## Schema impact`)).toBe(marker);
+  });
+
+  it('falls back to the plain marker for any other first line', () => {
+    expect(markerOf('## Schema impact')).toBe(MARKER);
+    expect(markerOf('<!-- sanity-schema-impact workspace=a b -->\n')).toBe(MARKER);
+    expect(markerOf('<!-- sanity-schema-impact workspace= -->\n')).toBe(MARKER);
   });
 });
 
@@ -208,6 +227,37 @@ describe('upsertComment', () => {
       url: `${API}/repos/acme/shop/issues/comments/4`,
       body: { body: base.body },
     });
+  });
+
+  it('keeps one comment per workspace, so two checks on one pull request leave each other alone', async () => {
+    const staging = '<!-- sanity-schema-impact workspace=staging -->';
+    const { fetch, calls } = fakeGitHub((call) =>
+      call.method === 'GET'
+        ? json([comment(4, `${MARKER}\ndefault report`), comment(5, `${staging}\nold staging`)])
+        : json({ id: 5 }),
+    );
+
+    const result = await upsertComment({ ...base, body: `${staging}\nnew staging`, fetch });
+
+    expect(result).toEqual({ action: 'updated', id: 5 });
+    expect(calls[1]).toMatchObject({
+      method: 'PATCH',
+      url: `${API}/repos/acme/shop/issues/comments/5`,
+    });
+  });
+
+  it('posts a new comment for a workspace that has none yet, leaving the default one alone', async () => {
+    const staging = '<!-- sanity-schema-impact workspace=staging -->';
+    const { fetch, calls } = fakeGitHub((call) =>
+      call.method === 'GET'
+        ? json([comment(4, `${MARKER}\ndefault report`)])
+        : json({ id: 9 }, 201),
+    );
+
+    const result = await upsertComment({ ...base, body: `${staging}\nreport`, fetch });
+
+    expect(result).toEqual({ action: 'created', id: 9 });
+    expect(calls[1]?.method).toBe('POST');
   });
 
   it("doesn't look up the token's user when the marked comment is from a bot", async () => {

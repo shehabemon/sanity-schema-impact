@@ -67,6 +67,7 @@ Options:
   --skip-validation     Skip the validation diff
   --project <id>        Sanity project ID (default: SANITY_STUDIO_PROJECT_ID)
   --dataset <name>      Dataset name (default: SANITY_STUDIO_DATASET)
+  --workspace <name>    Studio workspace to check, for a Studio with more than one
   --migrations          Write migration scaffolds to <studio>/migrations
   --migrations-dir <dir> Write migration scaffolds to <dir> (turns --migrations on)
   --pass-env <names>    Comma-separated SANITY_STUDIO_* variables passed to the Studio's Sanity processes
@@ -156,6 +157,7 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
       failOn: options.failOn,
       skipValidation: options.skipValidation,
       passEnv,
+      ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
       display: {
         ...(options.baseName === undefined ? {} : { base: options.baseName }),
         ...(options.headName === undefined ? {} : { head: options.headName }),

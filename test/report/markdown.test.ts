@@ -55,6 +55,14 @@ describe('toMarkdown', () => {
     expect(text.split('\n')[0]).toBe('<!-- sanity-schema-impact -->');
   });
 
+  it('names the workspace in the marker and the heading line when one is checked', () => {
+    const text = toMarkdown(buildReport(input({ workspace: 'staging' })));
+    const lines = text.split('\n');
+
+    expect(lines[0]).toBe('<!-- sanity-schema-impact workspace=staging -->');
+    expect(text).toContain('project `proj1`, dataset `fixture`, workspace `staging`.');
+  });
+
   it('puts one sentence per structural change in a table row', () => {
     const text = toMarkdown(buildReport(input({ impact: [removed] })));
 

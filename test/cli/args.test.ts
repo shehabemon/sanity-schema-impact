@@ -185,3 +185,26 @@ describe('parseCliArgs --pass-env', () => {
     ).toThrow('--pass-env only takes variable names that start with SANITY_STUDIO_');
   });
 });
+
+describe('parseCliArgs --workspace', () => {
+  it('reads the workspace name', () => {
+    const parsed = parseCliArgs(['--studio', 'studio', '--workspace', 'staging-eu_2']);
+
+    expect(parsed).toMatchObject({ kind: 'run', options: { workspace: 'staging-eu_2' } });
+  });
+
+  it('leaves the workspace out when the flag is not given', () => {
+    const parsed = parseCliArgs(['--studio', 'studio']);
+
+    expect(parsed.kind === 'run' && 'workspace' in parsed.options).toBe(false);
+  });
+
+  it.each(['', '_staging', '-staging', 'two words', 'prod/eu', 'staging -->'])(
+    'refuses %j, which Sanity would refuse as a workspace name',
+    (name) => {
+      expect(() => parseCliArgs(['--studio', 'studio', `--workspace=${name}`])).toThrow(
+        '--workspace needs a Sanity workspace name: letters, digits, - and _, not starting with - or _.',
+      );
+    },
+  );
+});

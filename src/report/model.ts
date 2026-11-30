@@ -29,6 +29,8 @@ export interface ReportInput {
   readonly head: RefInfo;
   readonly projectId: string;
   readonly dataset: string;
+  /** Set when a Studio workspace was named. */
+  readonly workspace?: string;
   readonly impact: readonly ImpactResult[];
   readonly validation: ValidationSection;
 }
@@ -48,6 +50,8 @@ export interface Report {
   readonly head: RefInfo;
   readonly projectId: string;
   readonly dataset: string;
+  /** Set when a Studio workspace was named. */
+  readonly workspace?: string;
   readonly summary: ReportSummary;
   readonly changes: readonly ImpactResult[];
   readonly validation: ValidationSection;
@@ -265,6 +269,7 @@ export function buildReport(input: ReportInput): Report {
     head: input.head,
     projectId: input.projectId,
     dataset: input.dataset,
+    ...(input.workspace === undefined ? {} : { workspace: input.workspace }),
     changes,
     validation: input.validation,
     failures: [],

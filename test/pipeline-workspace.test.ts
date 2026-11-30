@@ -149,8 +149,10 @@ describe('runPipeline in a workspace layout', () => {
     });
     expect(report.changes.map((result) => result.change.kind)).toEqual(['removed-field']);
 
-    const [baseExtract, headExtract] = calls;
-    expect(baseExtract?.cwd).not.toBe(headStudio);
+    expect(calls).toHaveLength(2);
+    const headExtract = calls.find((call) => call.cwd === headStudio);
+    const baseExtract = calls.find((call) => call.cwd !== headStudio);
+    expect(baseExtract).toBeDefined();
     expect(baseExtract?.binaryExists).toBe(true);
     expect(baseExtract?.envFiles).toEqual(['.env', '.env.example', '.env.local']);
     expect(headExtract?.binaryExists).toBe(true);
@@ -182,7 +184,8 @@ describe('runPipeline in a workspace layout', () => {
     });
     await cleanup.run();
 
-    const base = calls[0];
+    const base = calls.find((call) => call.cwd !== headStudio);
+    expect(base).toBeDefined();
     expect(base?.envFiles.filter((name) => name === '.env.example')).toHaveLength(1);
     expect(await readFile(join(headStudio, '.env.example'), 'utf8')).toBe('SANITY_STUDIO_ID=\n');
     expect(await readdirSafe(scratchRoot)).toEqual([]);

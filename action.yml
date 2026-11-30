@@ -28,6 +28,10 @@ inputs:
     description: Comma-separated SANITY_STUDIO_* variables for the Studio's Sanity processes, for example SANITY_STUDIO_ID. Other names are refused.
     required: false
     default: ''
+  workspace:
+    description: Studio workspace to check, for a Studio with more than one. Each workspace gets its own comment.
+    required: false
+    default: ''
   comment:
     description: Create or update the pull request comment. Only runs on pull_request events.
     required: false
@@ -125,6 +129,7 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         SKIP_VALIDATION: ${{ inputs.skip-validation }}
         PASS_ENV: ${{ inputs.pass-env }}
+        WORKSPACE: ${{ inputs.workspace }}
       run: |
         set -u
         args=(--base "$BASE_REF" --base-name "$BASE_NAME" --studio "$STUDIO" --format md)
@@ -140,6 +145,9 @@ runs:
         fi
         if [ -n "$PASS_ENV" ]; then
           args+=(--pass-env "$PASS_ENV")
+        fi
+        if [ -n "$WORKSPACE" ]; then
+          args+=(--workspace "$WORKSPACE")
         fi
         # The exit code is read below, after the report is saved, so a failing rule doesn't stop the steps after it.
         set +e

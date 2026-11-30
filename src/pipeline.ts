@@ -12,7 +12,7 @@ import {
 import { fileNames, linkIfAbsent, pathExists } from './adapters/fs.js';
 import type { CommandRunner } from './adapters/process.js';
 import type { SanityReader } from './adapters/sanity.js';
-import { extractSchema } from './adapters/sanity-cli.js';
+import { extractSchema, WorkspaceError } from './adapters/sanity-cli.js';
 import type { Cleanup } from './cleanup.js';
 import { normalise } from './diff/normalise.js';
 import { diffSchemas } from './diff/classify.js';
@@ -40,6 +40,8 @@ export interface PipelineOptions {
   readonly display?: DisplayNames;
   /** `SANITY_STUDIO_*` variables handed to both Sanity child processes. */
   readonly passEnv?: Readonly<Record<string, string>>;
+  /** The Studio workspace to check, for a Studio with more than one. Used on both sides. */
+  readonly workspace?: string;
 }
 
 export interface DisplayNames {
@@ -93,19 +95,32 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
   const baseExtract = join(scratch, 'base-schema.json');
   const headExtract = join(scratch, 'head-schema.json');
   const passEnv = options.passEnv ?? {};
-  const target = { projectId: options.projectId, dataset: options.dataset, runner, passEnv };
-  await extractSchema({
-    ...target,
-    studioDir: baseStudio,
-    repoRoot: worktree,
-    outputPath: baseExtract,
-  });
+  const workspace = options.workspace === undefined ? {} : { workspace: options.workspace };
+  const target = {
+    projectId: options.projectId,
+    dataset: options.dataset,
+    runner,
+    passEnv,
+    ...workspace,
+  };
+  // The head goes first, so a mistyped workspace is reported as missing from the Studio, and only
+  // a workspace the head has but the base doesn't gets the base-specific message.
   await extractSchema({
     ...target,
     studioDir: headStudio,
     repoRoot: root,
     outputPath: headExtract,
   });
+  try {
+    await extractSchema({
+      ...target,
+      studioDir: baseStudio,
+      repoRoot: worktree,
+      outputPath: baseExtract,
+    });
+  } catch (error) {
+    throw baseWorkspaceError(error, options.base);
+  }
   const baseSchema = normalise(JSON.parse(await readFile(baseExtract, 'utf8')) as unknown);
   const headSchema = normalise(JSON.parse(await readFile(headExtract, 'utf8')) as unknown);
   const changes = diffSchemas(baseSchema, headSchema);
@@ -123,6 +138,7 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
       runner,
       reader,
       passEnv,
+      ...workspace,
     };
     const before = await validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree });
     const after = await validateStudio({ ...shared, studioDir: headStudio, repoRoot: root });
@@ -135,10 +151,27 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     head,
     projectId: options.projectId,
     dataset: options.dataset,
+    ...workspace,
     impact,
     validation,
   });
   return { ...report, failures: evaluate(report, options.failOn) };
+}
+
+/**
+ * A workspace the base doesn't have is usually one the pull request adds. Sanity's own message
+ * would read as if the name were wrong, so the base is named instead.
+ */
+function baseWorkspaceError(error: unknown, base: string): unknown {
+  if (!(error instanceof WorkspaceError) || error.kind !== 'missing') return error;
+  const listed =
+    error.available.length === 0 ? '' : ` Its workspaces are ${error.available.join(', ')}.`;
+  return new WorkspaceError(
+    `${base} has no workspace named "${error.workspace ?? ''}", so there is nothing to compare it with.${listed}`,
+    'missing',
+    error.available,
+    error.workspace,
+  );
 }
 
 interface LinkOptions {

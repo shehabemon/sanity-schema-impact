@@ -557,3 +557,17 @@ describe('action pass-env input', () => {
     LONG,
   );
 });
+
+describe('action workspace input', () => {
+  it(
+    'forwards the workspace to the CLI, and passes nothing when the input is empty',
+    async () => {
+      const named = await runAction({ event: 'push', inputs: { workspace: 'staging' } });
+      expect(named.argv.slice(-2)).toEqual(['--workspace', 'staging']);
+
+      const empty = await runAction({ event: 'push' });
+      expect(empty.argv).not.toContain('--workspace');
+    },
+    LONG,
+  );
+});

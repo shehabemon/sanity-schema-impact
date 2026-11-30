@@ -26,6 +26,8 @@ export interface ValidateStudioOptions {
   readonly timeoutMs?: number;
   /** `SANITY_STUDIO_*` variables from `--pass-env`. */
   readonly passEnv?: Readonly<Record<string, string>>;
+  /** The workspace whose schema validates the documents, for a Studio with more than one. */
+  readonly workspace?: string;
 }
 
 export interface ValidationComparison extends MarkerDiff {
@@ -67,6 +69,7 @@ export async function validateStudio(options: ValidateStudioOptions): Promise<Va
     runner,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.passEnv === undefined ? {} : { passEnv: options.passEnv }),
+    ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
   });
 
   return { level, documentCount, markers: parseValidationOutput(result.stdout) };

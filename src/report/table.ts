@@ -46,7 +46,7 @@ function refLine(ref: RefInfo): string {
 export function toTable(report: Report, options: TableOptions): string {
   const lines: string[] = [
     `${refLine(report.base)} to ${refLine(report.head)}`,
-    `project ${report.projectId}, dataset ${report.dataset}`,
+    `project ${report.projectId}, dataset ${report.dataset}${report.workspace === undefined ? '' : `, workspace ${report.workspace}`}`,
     '',
     'Structure',
   ];

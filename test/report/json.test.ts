@@ -65,6 +65,13 @@ describe('toJson', () => {
     expect(JSON.parse(text)).toMatchObject({ version: 1, projectId: 'proj1', dataset: 'fixture' });
   });
 
+  it('adds the workspace only when one was checked', () => {
+    expect(JSON.parse(toJson({ ...sample(), workspace: 'staging' }))).toMatchObject({
+      workspace: 'staging',
+    });
+    expect(JSON.parse(toJson(sample()))).not.toHaveProperty('workspace');
+  });
+
   it('writes the top-level keys in alphabetical order', () => {
     const keys = Object.keys(JSON.parse(toJson(sample())) as object);
 

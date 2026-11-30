@@ -42,6 +42,15 @@ describe('toTable', () => {
     );
   });
 
+  it('names the workspace next to the project and dataset when one is checked', () => {
+    const withWorkspace = { ...report(), workspace: 'staging' };
+
+    expect(toTable(withWorkspace, { colour: false })).toContain(
+      'project proj1, dataset fixture, workspace staging',
+    );
+    expect(toTable(report(), { colour: false })).not.toContain('workspace');
+  });
+
   it('shows a passing result when no rule failed', () => {
     expect(toTable(report(), { colour: false })).toContain('Passed');
   });

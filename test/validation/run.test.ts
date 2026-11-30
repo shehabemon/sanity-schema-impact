@@ -135,6 +135,15 @@ describe('validateStudio', () => {
     expect(run.markers).toHaveLength(3);
   });
 
+  it('passes the workspace to the CLI when one is given', async () => {
+    const { runner, calls } = fakeRunner({ code: 0, stdout: '', stderr: '' });
+    const { reader } = fakeReader(10);
+
+    await validateStudio({ ...common, studioDir, runner, reader, workspace: 'staging' });
+
+    expect(calls[0]?.args.slice(-2)).toEqual(['--workspace', 'staging']);
+  });
+
   it('returns no markers when the CLI exits 0 with empty output', async () => {
     const { runner } = fakeRunner({ code: 0, stdout: '', stderr: '' });
     const { reader } = fakeReader(10);
