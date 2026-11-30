@@ -82,6 +82,47 @@ describe('sanityBinary', () => {
     expect(sanityBinary(join(repo, 'apps', 'sanity'), repo)).toBe(join(own, 'sanity'));
   });
 
+  it('refuses a Sanity version without schema extract, before running anything', async () => {
+    const repo = join(scratch, 'old-sanity');
+    await mkdir(join(repo, 'node_modules', '.bin'), { recursive: true });
+    await mkdir(join(repo, 'node_modules', 'sanity'), { recursive: true });
+    await writeFile(join(repo, 'node_modules', '.bin', 'sanity'), '');
+    await writeFile(
+      join(repo, 'node_modules', 'sanity', 'package.json'),
+      JSON.stringify({ name: 'sanity', version: '3.20.0' }),
+    );
+
+    expect(() => sanityBinary(repo, repo)).toThrow(
+      'The Studio has Sanity 3.20.0. sanity-schema-impact needs Sanity 3.33 or newer',
+    );
+  });
+
+  it('accepts a supported Sanity version next to the binary', async () => {
+    const repo = join(scratch, 'new-sanity');
+    await mkdir(join(repo, 'node_modules', '.bin'), { recursive: true });
+    await mkdir(join(repo, 'node_modules', 'sanity'), { recursive: true });
+    await writeFile(join(repo, 'node_modules', '.bin', 'sanity'), '');
+    await writeFile(
+      join(repo, 'node_modules', 'sanity', 'package.json'),
+      JSON.stringify({ name: 'sanity', version: '3.79.0' }),
+    );
+
+    expect(sanityBinary(repo, repo)).toBe(join(repo, 'node_modules', '.bin', 'sanity'));
+  });
+
+  it('refuses a Studio v2, found by @sanity/core without a sanity package', async () => {
+    const repo = join(scratch, 'studio-v2');
+    await mkdir(join(repo, 'node_modules', '.bin'), { recursive: true });
+    await mkdir(join(repo, 'node_modules', '@sanity', 'core'), { recursive: true });
+    await writeFile(join(repo, 'node_modules', '.bin', 'sanity'), '');
+    await writeFile(
+      join(repo, 'node_modules', '@sanity', 'core', 'package.json'),
+      JSON.stringify({ name: '@sanity/core', version: '2.36.2' }),
+    );
+
+    expect(() => sanityBinary(repo, repo)).toThrow('The Studio is a Sanity Studio v2');
+  });
+
   it('does not look above the repository root', async () => {
     const outer = join(scratch, 'outer');
     await mkdir(join(outer, 'node_modules', '.bin'), { recursive: true });

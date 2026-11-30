@@ -1,23 +1,54 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommandResult, CommandRunner } from './process.js';
 import { redact } from './process.js';
 import type { MarkerLevel } from '../validation/markers.js';
 import { dirsUpTo } from '../workspace.js';
 import { isStudioVariable } from '../studio-env.js';
+import { sanityVersionProblem } from '../sanity-version.js';
 
 const EXTRACT_TIMEOUT_MS = 5 * 60_000;
 const VALIDATE_TIMEOUT_MS = 10 * 60_000;
 const STDERR_TAIL = 500;
 
+function packageVersion(path: string): string | undefined {
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return undefined;
+    const { version } = parsed as Record<string, unknown>;
+    return typeof version === 'string' ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads the Sanity install next to a binary, and throws when it's too old for the check. */
+function checkSanityVersion(modules: string): void {
+  const sanity = join(modules, 'sanity', 'package.json');
+  const version = existsSync(sanity) ? packageVersion(sanity) : undefined;
+  const legacyStudio =
+    !existsSync(sanity) && existsSync(join(modules, '@sanity', 'core', 'package.json'));
+  const problem = sanityVersionProblem({
+    ...(version === undefined ? {} : { version }),
+    legacyStudio,
+  });
+  if (problem !== undefined) throw new Error(problem);
+}
+
 /**
  * The `sanity` binary for a Studio. It's looked for in the Studio and then each parent up to the
- * repository root, because a workspace install puts it in the root's `node_modules`.
+ * repository root, because a workspace install puts it in the root's `node_modules`. The Sanity
+ * version installed beside it is checked, so an old Studio gets a clear message instead of
+ * Sanity's unknown-command error.
  */
 export function sanityBinary(studioDir: string, repoRoot: string): string {
   for (const dir of dirsUpTo(studioDir, repoRoot)) {
-    const binary = join(dir, 'node_modules', '.bin', 'sanity');
-    if (existsSync(binary)) return binary;
+    const modules = join(dir, 'node_modules');
+    const binary = join(modules, '.bin', 'sanity');
+    if (existsSync(binary)) {
+      checkSanityVersion(modules);
+      return binary;
+    }
   }
   throw new Error(
     `Sanity CLI not found for the Studio at ${studioDir}. Install the Studio's dependencies first.`,
