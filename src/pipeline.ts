@@ -5,6 +5,7 @@ import {
   addWorktree,
   currentRef,
   hasUncommittedChanges,
+  refExists,
   removeWorktree,
   repoRoot,
   resolveSha,
@@ -34,7 +35,8 @@ import { dirsUpTo, isDotEnvFile } from './workspace.js';
 export interface PipelineOptions {
   /** Absolute path to the head Studio. It must sit inside the repository. */
   readonly studioDir: string;
-  readonly base: string;
+  /** A git ref, or the schema deployed to the dataset. */
+  readonly base: string | DeployedBase;
   readonly projectId: string;
   readonly dataset: string;
   readonly token: string;
@@ -57,6 +59,15 @@ export interface PipelineOptions {
   readonly otherDatasets?: readonly DatasetTarget[];
 }
 
+/**
+ * The schema deployed to the dataset, read from its schema binding. `load` gets a scratch folder
+ * and returns the schema as an extract, the same shape a git base gives.
+ */
+export interface DeployedBase {
+  readonly kind: 'deployed';
+  readonly load: (workDir: string) => Promise<unknown>;
+}
+
 export interface DatasetTarget {
   readonly dataset: string;
   readonly reader: SanityReader;
@@ -68,17 +79,31 @@ export interface DisplayNames {
   readonly headSha?: string;
 }
 
+/** The name `--base deployed` uses, and the report shows, unless `--base-name` gives another. */
+export const DEPLOYED_BASE_NAME = 'deployed schema';
+/** The keyword that picks the deployed schema. A git ref with this name makes it ambiguous. */
+export const DEPLOYED_KEYWORD = 'deployed';
+
 const SKIPPED_VALIDATION = 'Skipped with --skip-validation.';
+const DEPLOYED_VALIDATION = 'The validation diff needs a git base.';
+
+/** The Studio folders one side's validation runs in. */
+interface ValidationSides {
+  readonly base: { readonly studioDir: string; readonly repoRoot: string };
+  readonly head: { readonly studioDir: string; readonly repoRoot: string };
+}
 
 /**
- * Compares the Studio at `base` with the working tree. The base is checked out into a temporary
- * worktree, and the untracked files the head has (`node_modules` and `.env` files) are linked into
- * it. Everything the run creates is registered with `cleanup`, and the caller runs it.
+ * Compares the Studio at a git base with the working tree, or the schema deployed to the dataset.
+ * A git base is checked out into a temporary worktree, and the untracked files the head has
+ * (`node_modules` and `.env` files) are linked into it. Everything the run creates is registered
+ * with `cleanup`, and the caller runs it. A deployed base has no worktree and no validation diff.
  */
 export async function runPipeline(options: PipelineOptions): Promise<Report> {
   const { runner, reader, cleanup, token } = options;
   const headStudio = options.studioDir;
   const git = { repoDir: headStudio, runner };
+  const base = options.base;
 
   const root = await repoRoot(git);
   const studioPath = relative(root, headStudio);
@@ -95,23 +120,17 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     ref: options.display?.head ?? checkedOut.ref,
     sha: options.display?.headSha ?? checkedOut.sha,
   };
-  const baseSha = await resolveSha(git, options.base);
+  if (typeof base !== 'string' && (await refExists(git, DEPLOYED_KEYWORD))) {
+    throw new Error(
+      `A git ref named ${DEPLOYED_KEYWORD} exists, so --base ${DEPLOYED_KEYWORD} is ambiguous. Rename or delete that ref to compare with the deployed schema.`,
+    );
+  }
 
   const scratch = await mkdtemp(join(options.scratchRoot ?? tmpdir(), 'schema-impact-'));
   cleanup.add(() => rm(scratch, { recursive: true, force: true }));
 
-  const worktree = join(scratch, 'base');
-  await addWorktree(git, baseSha, worktree);
-  cleanup.add(() => removeWorktree(git, worktree));
-
-  const baseStudio = join(worktree, studioPath);
-  if (!(await pathExists(baseStudio))) {
-    throw new Error(`No Studio at ${studioPath} in ${options.base}.`);
-  }
-  await linkUntracked({ headStudio, root, worktree, cleanup });
-
-  const baseExtract = join(scratch, 'base-schema.json');
   const headExtract = join(scratch, 'head-schema.json');
+  const baseExtract = join(scratch, 'base-schema.json');
   const passEnv = options.passEnv ?? {};
   const workspace = options.workspace === undefined ? {} : { workspace: options.workspace };
   const target = {
@@ -121,23 +140,58 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     passEnv,
     ...workspace,
   };
-  // Both extracts run at once, and both are waited for, so cleanup never removes the base checkout
-  // under a running process. The head's error wins: a mistyped workspace is then reported as
-  // missing from the Studio, and only a workspace the head has but the base doesn't gets the
-  // base-specific message.
-  const [headRun, baseRun] = await Promise.allSettled([
-    extractSchema({ ...target, studioDir: headStudio, repoRoot: root, outputPath: headExtract }),
-    extractSchema({
-      ...target,
-      studioDir: baseStudio,
-      repoRoot: worktree,
-      outputPath: baseExtract,
-    }),
-  ]);
-  if (headRun.status === 'rejected') throw headRun.reason;
-  if (baseRun.status === 'rejected') throw baseWorkspaceError(baseRun.reason, options.base);
-  const baseRaw = JSON.parse(await readFile(baseExtract, 'utf8')) as unknown;
+  const headTarget = { ...target, studioDir: headStudio, repoRoot: root, outputPath: headExtract };
+
+  let baseName: string;
+  let baseSha: string | undefined;
+  let baseRaw: unknown;
+  let sides: ValidationSides | undefined;
+  if (typeof base === 'string') {
+    baseName = base;
+    baseSha = await resolveSha(git, base);
+
+    const worktree = join(scratch, 'base');
+    await addWorktree(git, baseSha, worktree);
+    cleanup.add(() => removeWorktree(git, worktree));
+
+    const baseStudio = join(worktree, studioPath);
+    if (!(await pathExists(baseStudio))) {
+      throw new Error(`No Studio at ${studioPath} in ${base}.`);
+    }
+    await linkUntracked({ headStudio, root, worktree, cleanup });
+    sides = {
+      base: { studioDir: baseStudio, repoRoot: worktree },
+      head: { studioDir: headStudio, repoRoot: root },
+    };
+
+    // Both extracts run at once, and both are waited for, so cleanup never removes the base
+    // checkout under a running process. The head's error wins: a mistyped workspace is then
+    // reported as missing from the Studio, and only a workspace the head has but the base doesn't
+    // gets the base-specific message.
+    const [headRun, baseRun] = await Promise.allSettled([
+      extractSchema(headTarget),
+      extractSchema({
+        ...target,
+        studioDir: baseStudio,
+        repoRoot: worktree,
+        outputPath: baseExtract,
+      }),
+    ]);
+    if (headRun.status === 'rejected') throw headRun.reason;
+    if (baseRun.status === 'rejected') throw baseWorkspaceError(baseRun.reason, base);
+    baseRaw = JSON.parse(await readFile(baseExtract, 'utf8')) as unknown;
+  } else {
+    baseName = DEPLOYED_BASE_NAME;
+    const [headRun, baseRun] = await Promise.allSettled([
+      extractSchema(headTarget),
+      base.load(scratch),
+    ]);
+    if (headRun.status === 'rejected') throw headRun.reason;
+    if (baseRun.status === 'rejected') throw baseRun.reason;
+    baseRaw = baseRun.value;
+  }
   const headRaw = JSON.parse(await readFile(headExtract, 'utf8')) as unknown;
+
   const changes = diffSchemas(normalise(baseRaw), normalise(headRaw));
   const queries =
     options.queryDirs === undefined || options.queryDirs.length === 0
@@ -154,22 +208,21 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
       passEnv,
       ...workspace,
     };
+    const validate = options.skipValidation ? undefined : sides;
     // The counts and the two validation runs don't depend on each other, so they run together.
     const [impactRun, beforeRun, afterRun] = await Promise.allSettled([
       measureImpact(changes, reader),
-      options.skipValidation
-        ? Promise.resolve(undefined)
-        : validateStudio({ ...shared, studioDir: baseStudio, repoRoot: worktree }),
-      options.skipValidation
-        ? Promise.resolve(undefined)
-        : validateStudio({ ...shared, studioDir: headStudio, repoRoot: root }),
+      validate === undefined ? undefined : validateStudio({ ...shared, ...validate.base }),
+      validate === undefined ? undefined : validateStudio({ ...shared, ...validate.head }),
     ]);
     const impact = settledValue(impactRun);
     const before = settledValue(beforeRun);
     const after = settledValue(afterRun);
 
     let validation: ValidationSection;
-    if (before === undefined || after === undefined) {
+    if (sides === undefined) {
+      validation = { skipped: DEPLOYED_VALIDATION };
+    } else if (before === undefined || after === undefined) {
       validation = { skipped: SKIPPED_VALIDATION };
     } else {
       const comparison = compareValidation(before, after);
@@ -177,7 +230,10 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     }
 
     const report = buildReport({
-      base: { ref: options.display?.base ?? options.base, sha: baseSha },
+      base: {
+        ref: options.display?.base ?? baseName,
+        ...(baseSha === undefined ? {} : { sha: baseSha }),
+      },
       head,
       projectId: options.projectId,
       dataset,

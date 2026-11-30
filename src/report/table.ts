@@ -40,7 +40,7 @@ function columns(rows: string[][]): string[] {
 }
 
 function refLine(ref: RefInfo): string {
-  const label = `${ref.ref} (${ref.sha.slice(0, 7)})`;
+  const label = ref.sha === undefined ? ref.ref : `${ref.ref} (${ref.sha.slice(0, 7)})`;
   return ref.uncommitted === true ? `${label} + uncommitted changes` : label;
 }
 

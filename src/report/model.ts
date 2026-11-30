@@ -16,7 +16,8 @@ const V3_UNKNOWN_FIELD = /^Field '([^']+)' does not exist on type '[^']+'$/;
 
 export interface RefInfo {
   readonly ref: string;
-  readonly sha: string;
+  /** Absent for the deployed schema, which has no commit. */
+  readonly sha?: string;
   /** Set on the head when the Studio has uncommitted changes. */
   readonly uncommitted?: boolean;
 }

@@ -67,8 +67,9 @@ function truncate(text: string): string {
 
 /** Branch or commit, then its short SHA. A detached head only shows the short SHA once. */
 function refText(ref: RefInfo): string {
-  const short = ref.sha.slice(0, 7);
   const name = ref.ref.replace(/`/g, '');
+  if (ref.sha === undefined) return `\`${name}\``;
+  const short = ref.sha.slice(0, 7);
   const label = name === short ? `\`${short}\`` : `\`${name}\` (\`${short}\`)`;
   return ref.uncommitted === true ? `${label} + uncommitted changes` : label;
 }

@@ -487,3 +487,19 @@ describe('toMarkdown with several datasets', () => {
     expect(text).toContain('Failed rules: `data-loss` in `fixture`.');
   });
 });
+
+describe('toMarkdown with the deployed schema as the base', () => {
+  it('names the base without a commit and says validation needs a git base', () => {
+    const text = toMarkdown(
+      buildReport(
+        input({
+          base: { ref: 'deployed schema' },
+          validation: { skipped: 'The validation diff needs a git base.' },
+        }),
+      ),
+    );
+
+    expect(text).toContain('`deployed schema` to `change` (`bbbbbbb`)');
+    expect(text).toContain('Validation skipped: The validation diff needs a git base.');
+  });
+});

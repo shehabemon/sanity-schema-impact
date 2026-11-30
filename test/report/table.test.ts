@@ -217,3 +217,22 @@ describe('toTable with several datasets', () => {
     expect(text).toContain('Failed: data-loss in fixture');
   });
 });
+
+describe('toTable with the deployed schema as the base', () => {
+  it('names the base without a commit and says validation needs a git base', () => {
+    const text = toTable(
+      buildReport({
+        base: { ref: 'deployed schema' },
+        head: { ref: 'change', sha: 'b'.repeat(40) },
+        projectId: 'proj1',
+        dataset: 'fixture',
+        impact: [],
+        validation: { skipped: 'The validation diff needs a git base.' },
+      }),
+      { colour: false },
+    );
+
+    expect(text).toContain('deployed schema to change (bbbbbbb)');
+    expect(text).toContain('Skipped: The validation diff needs a git base.');
+  });
+});

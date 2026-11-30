@@ -88,3 +88,13 @@ describe('toJson', () => {
     ]);
   });
 });
+
+describe('toJson with the deployed schema as the base', () => {
+  it('leaves the sha out of the base when there is no commit', () => {
+    const parsed = JSON.parse(toJson({ ...sample(), base: { ref: 'deployed schema' } })) as {
+      base: unknown;
+    };
+
+    expect(parsed.base).toEqual({ ref: 'deployed schema' });
+  });
+});
