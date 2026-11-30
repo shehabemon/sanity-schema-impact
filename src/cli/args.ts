@@ -25,6 +25,8 @@ export interface CliOptions {
   readonly workspace?: string;
   /** App folders to look for GROQ queries in, as typed. The caller resolves them. */
   readonly queries?: readonly string[];
+  /** A pull request label that lets failed rules pass. The caller checks that the label is set. */
+  readonly acceptedLabel?: string;
 }
 
 export type ParsedArgs =
@@ -82,6 +84,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       'pass-env': { type: 'string' },
       workspace: { type: 'string' },
       queries: { type: 'string' },
+      'accepted-label': { type: 'string' },
       migrations: { type: 'boolean' },
       'migrations-dir': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
@@ -126,6 +129,14 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
 
   const queries = parseFolders(values.queries);
 
+  const acceptedLabel = values['accepted-label'];
+  if (
+    acceptedLabel !== undefined &&
+    (acceptedLabel.trim() === '' || /[\r\n]/.test(acceptedLabel))
+  ) {
+    throw new Error('--accepted-label needs a label name on one line.');
+  }
+
   return {
     kind: 'run',
     options: {
@@ -143,6 +154,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       ...(passEnv.length === 0 ? {} : { passEnv }),
       ...(workspace === undefined ? {} : { workspace }),
       ...(queries === undefined ? {} : { queries }),
+      ...(acceptedLabel === undefined ? {} : { acceptedLabel }),
     },
   };
 }

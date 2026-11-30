@@ -17,6 +17,7 @@ export interface TableOptions {
 
 const RED = '\u001b[31m';
 const GREEN = '\u001b[32m';
+const YELLOW = '\u001b[33m';
 const RESET = '\u001b[0m';
 
 function paint(text: string, code: string, enabled: boolean): string {
@@ -100,12 +101,13 @@ function queryLines(report: Report): string[] {
   return lines;
 }
 
-function resultText(report: Report): string {
-  if (report.datasets === undefined) return `Failed: ${report.failures.join(', ')}`;
-  const parts = report.datasets
-    .filter((dataset) => dataset.failures.length > 0)
-    .map((dataset) => `${dataset.failures.join(', ')} in ${dataset.dataset}`);
-  return `Failed: ${parts.join('; ')}`;
+/** The rules of one list, with several datasets each dataset named with its own. */
+function ruleText(report: Report, list: 'failures' | 'warnings'): string {
+  if (report.datasets === undefined) return report[list].join(', ');
+  return report.datasets
+    .filter((dataset) => dataset[list].length > 0)
+    .map((dataset) => `${dataset[list].join(', ')} in ${dataset.dataset}`)
+    .join('; ');
 }
 
 /** A plain-text summary for a terminal. Colour is only added when the caller asks for it. */
@@ -133,10 +135,21 @@ export function toTable(report: Report, options: TableOptions): string {
   }
 
   lines.push('');
-  if (report.failures.length === 0) {
-    lines.push(paint('Passed', GREEN, options.colour));
+  const warned = report.warnings.length > 0;
+  if (report.failures.length > 0) {
+    lines.push(paint(`Failed: ${ruleText(report, 'failures')}`, RED, options.colour));
+    if (report.accepted !== undefined) {
+      const text = `Accepted with the ${report.accepted.label} label, so the check passes`;
+      lines.push(paint(text, YELLOW, options.colour));
+    }
+    if (warned)
+      lines.push(paint(`Warnings: ${ruleText(report, 'warnings')}`, YELLOW, options.colour));
+  } else if (warned) {
+    lines.push(
+      paint(`Passed with warnings: ${ruleText(report, 'warnings')}`, YELLOW, options.colour),
+    );
   } else {
-    lines.push(paint(resultText(report), RED, options.colour));
+    lines.push(paint('Passed', GREEN, options.colour));
   }
   return `${lines.join('\n')}\n`;
 }

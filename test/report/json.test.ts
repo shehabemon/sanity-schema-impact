@@ -85,6 +85,7 @@ describe('toJson', () => {
       'summary',
       'validation',
       'version',
+      'warnings',
     ]);
   });
 });

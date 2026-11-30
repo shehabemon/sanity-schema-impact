@@ -42,6 +42,28 @@ describe('toTable', () => {
     );
   });
 
+  it('passes in yellow with the warning rules when only warnings matched', () => {
+    const warned = { ...report(), warnings: ['data-loss'] };
+
+    expect(toTable(warned, { colour: true })).toContain(
+      '\u001b[33mPassed with warnings: data-loss\u001b[0m',
+    );
+  });
+
+  it('says the failed rules were accepted with a label', () => {
+    const accepted = { ...report(['data-loss']), accepted: { label: 'schema-change-approved' } };
+
+    expect(toTable(accepted, { colour: false })).toContain(
+      'Failed: data-loss\nAccepted with the schema-change-approved label, so the check passes',
+    );
+  });
+
+  it('adds the warning rules after the failed ones', () => {
+    const both = { ...report(['data-loss']), warnings: ['query-change'] };
+
+    expect(toTable(both, { colour: false })).toContain('Failed: data-loss\nWarnings: query-change');
+  });
+
   it('names the workspace next to the project and dataset when one is checked', () => {
     const withWorkspace = { ...report(), workspace: 'staging' };
 
@@ -199,6 +221,7 @@ describe('toTable with several datasets', () => {
           changes: first.changes,
           validation: first.validation,
           failures: ['data-loss'],
+          warnings: [],
         },
         {
           dataset: 'staging',
@@ -206,6 +229,7 @@ describe('toTable with several datasets', () => {
           changes: first.changes,
           validation: first.validation,
           failures: [],
+          warnings: [],
         },
       ],
     };

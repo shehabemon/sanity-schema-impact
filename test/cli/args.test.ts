@@ -201,6 +201,29 @@ describe('parseCliArgs --pass-env', () => {
   });
 });
 
+describe('parseCliArgs --accepted-label', () => {
+  it('reads the label name', () => {
+    expect(
+      parseCliArgs(['--studio', 'studio', '--accepted-label', 'schema-change-approved']),
+    ).toMatchObject({ kind: 'run', options: { acceptedLabel: 'schema-change-approved' } });
+  });
+
+  it('leaves it out when the flag is not given', () => {
+    const parsed = parseCliArgs(['--studio', 'studio']);
+
+    expect(parsed.kind === 'run' && 'acceptedLabel' in parsed.options).toBe(false);
+  });
+
+  it('refuses an empty label or one on several lines', () => {
+    expect(() => parseCliArgs(['--studio', 'studio', '--accepted-label', ' '])).toThrow(
+      '--accepted-label needs a label name on one line.',
+    );
+    expect(() => parseCliArgs(['--studio', 'studio', '--accepted-label', 'a\nb'])).toThrow(
+      '--accepted-label needs a label name on one line.',
+    );
+  });
+});
+
 describe('parseCliArgs --workspace', () => {
   it('reads the workspace name', () => {
     const parsed = parseCliArgs(['--studio', 'studio', '--workspace', 'staging-eu_2']);

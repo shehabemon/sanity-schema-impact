@@ -175,6 +175,8 @@ interface Scenario {
   readonly inputs?: Readonly<Record<string, string>>;
   readonly env?: Readonly<Record<string, string>>;
   readonly checkExit?: number;
+  /** Labels on the pull request in the event payload. */
+  readonly labels?: readonly string[];
 }
 
 interface Outcome {
@@ -258,7 +260,14 @@ async function runAction(scenario: Scenario): Promise<Outcome> {
   await writeFile(argvLog, '');
   const eventPayload =
     scenario.event === 'pull_request'
-      ? { action: 'synchronize', pull_request: { number: 7, head: { sha: HEAD_SHA } } }
+      ? {
+          action: 'synchronize',
+          pull_request: {
+            number: 7,
+            head: { sha: HEAD_SHA },
+            labels: (scenario.labels ?? []).map((name) => ({ name })),
+          },
+        }
       : { ref: 'refs/heads/main' };
   await writeFile(eventFile, JSON.stringify(eventPayload));
 
@@ -596,6 +605,37 @@ describe('action queries input', () => {
 
       const empty = await runAction({ event: 'push' });
       expect(empty.argv).not.toContain('--queries');
+    },
+    LONG,
+  );
+});
+
+describe('action allow-label input', () => {
+  it(
+    'tells the CLI the change is accepted only when the pull request has the label',
+    async () => {
+      const labelled = await runAction({
+        event: 'pull_request',
+        inputs: { 'allow-label': 'schema-change-approved' },
+        labels: ['docs', 'schema-change-approved'],
+      });
+      expect(labelled.argv.slice(-2)).toEqual(['--accepted-label', 'schema-change-approved']);
+
+      const other = await runAction({
+        event: 'pull_request',
+        inputs: { 'allow-label': 'schema-change-approved' },
+        labels: ['docs'],
+      });
+      expect(other.argv).not.toContain('--accepted-label');
+
+      const push = await runAction({
+        event: 'push',
+        inputs: { 'allow-label': 'schema-change-approved' },
+      });
+      expect(push.argv).not.toContain('--accepted-label');
+
+      const unset = await runAction({ event: 'pull_request', labels: ['schema-change-approved'] });
+      expect(unset.argv).not.toContain('--accepted-label');
     },
     LONG,
   );

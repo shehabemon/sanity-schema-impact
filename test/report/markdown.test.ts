@@ -385,6 +385,41 @@ describe('toMarkdown', () => {
     expect(toMarkdown(failed)).toContain('Failed rules: `data-loss`.');
     expect(toMarkdown(buildReport(input()))).toContain('No rules failed.');
   });
+
+  it('says the check passes when the failed rules were accepted with a label', () => {
+    const accepted = {
+      ...buildReport(input({ impact: [removed] })),
+      failures: ['data-loss'],
+      accepted: { label: 'schema-change-approved' },
+    };
+
+    expect(toMarkdown(accepted)).toContain(
+      'Failed rules: `data-loss`.\n\nAccepted: the pull request has the **schema-change-approved** label, so the check passes.',
+    );
+  });
+
+  it('escapes a label that holds Markdown', () => {
+    const accepted = {
+      ...buildReport(input({ impact: [removed] })),
+      failures: ['data-loss'],
+      accepted: { label: 'ok_<b>' },
+    };
+
+    expect(toMarkdown(accepted)).toContain('has the **ok\\_\\<b\\>** label');
+  });
+
+  it('lists the rules that matched without failing the check as warnings', () => {
+    const base = buildReport(input({ impact: [removed] }));
+    const warned = { ...base, warnings: ['data-loss', 'newly-required'] };
+    expect(toMarkdown(warned)).toContain(
+      'No rules failed.\n\nWarnings, not failing the check: `data-loss`, `newly-required`.',
+    );
+
+    const both = { ...base, failures: ['data-loss'], warnings: ['query-change'] };
+    expect(toMarkdown(both)).toContain(
+      'Failed rules: `data-loss`.\n\nWarnings, not failing the check: `query-change`.',
+    );
+  });
 });
 
 describe('toMarkdown with Sanity v3 markers', () => {
@@ -486,6 +521,7 @@ describe('toMarkdown with several datasets', () => {
           changes: first.changes,
           validation: first.validation,
           failures: ['data-loss'],
+          warnings: [],
         },
         {
           dataset: 'staging',
@@ -493,6 +529,7 @@ describe('toMarkdown with several datasets', () => {
           changes: [quiet],
           validation: first.validation,
           failures: [],
+          warnings: [],
         },
       ],
     };

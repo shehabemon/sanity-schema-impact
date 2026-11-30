@@ -186,14 +186,33 @@ function rules(failures: readonly string[]): string {
   return failures.map((rule) => `\`${rule}\``).join(', ');
 }
 
-/** With several datasets, each dataset that failed is named with its own rules. */
-function resultLine(report: Report): string {
-  if (report.failures.length === 0) return 'No rules failed.';
-  if (report.datasets === undefined) return `Failed rules: ${rules(report.failures)}.`;
-  const parts = report.datasets
-    .filter((dataset) => dataset.failures.length > 0)
-    .map((dataset) => `${rules(dataset.failures)} in \`${dataset.dataset}\``);
-  return `Failed rules: ${parts.join('; ')}.`;
+type RuleList = 'failures' | 'warnings';
+
+/** With several datasets, each dataset is named with its own rules. */
+function ruleText(report: Report, list: RuleList): string {
+  if (report.datasets === undefined) return rules(report[list]);
+  return report.datasets
+    .filter((dataset) => dataset[list].length > 0)
+    .map((dataset) => `${rules(dataset[list])} in \`${dataset.dataset}\``)
+    .join('; ');
+}
+
+function resultLines(report: Report): string[] {
+  const lines = [
+    report.failures.length === 0
+      ? 'No rules failed.'
+      : `Failed rules: ${ruleText(report, 'failures')}.`,
+  ];
+  if (report.failures.length > 0 && report.accepted !== undefined) {
+    lines.push(
+      '',
+      `Accepted: the pull request has the **${escapeText(report.accepted.label)}** label, so the check passes.`,
+    );
+  }
+  if (report.warnings.length > 0) {
+    lines.push('', `Warnings, not failing the check: ${ruleText(report, 'warnings')}.`);
+  }
+  return lines;
 }
 
 /** Structure and validation for one dataset, under headings of the given level. */
@@ -248,7 +267,7 @@ export function toMarkdown(report: Report): string {
     ...body,
     '### Result',
     '',
-    resultLine(report),
+    ...resultLines(report),
   ];
   return `${lines.join('\n')}\n`;
 }

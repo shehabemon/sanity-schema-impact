@@ -18,7 +18,7 @@ import type { Cleanup } from './cleanup.js';
 import { normalise } from './diff/normalise.js';
 import { diffSchemas } from './diff/classify.js';
 import { measureImpact } from './impact/run.js';
-import { evaluate, type FailRule } from './report/fail-on.js';
+import { evaluate, warningRules, type FailRule } from './report/fail-on.js';
 import {
   buildReport,
   type DatasetReport,
@@ -242,7 +242,11 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
       validation,
       ...(queries === undefined ? {} : { queries }),
     });
-    return { ...report, failures: evaluate(report, options.failOn) };
+    return {
+      ...report,
+      failures: evaluate(report, options.failOn),
+      warnings: warningRules(report, options.failOn),
+    };
   };
 
   // One dataset at a time, so no more than two Studio processes run at once.
@@ -257,9 +261,11 @@ export async function runPipeline(options: PipelineOptions): Promise<Report> {
     changes: report.changes,
     validation: report.validation,
     failures: report.failures,
+    warnings: report.warnings,
   }));
   const failures = [...new Set(reports.flatMap((report) => report.failures))];
-  return { ...primary, datasets, failures };
+  const warnings = [...new Set(reports.flatMap((report) => report.warnings))];
+  return { ...primary, datasets, failures, warnings };
 }
 
 /**

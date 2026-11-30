@@ -63,6 +63,10 @@ export interface Report {
   readonly queries?: QueryCheck;
   /** Names of the rules that matched, filled in after evaluation. With more datasets, any of them. */
   readonly failures: readonly string[];
+  /** Rules that matched but don't fail the check, filled in after evaluation. */
+  readonly warnings: readonly string[];
+  /** Set when the pull request carries the label that lets failed rules pass. */
+  readonly accepted?: { readonly label: string };
   /**
    * Set when more than one dataset was checked: every dataset, the first one first, each with its
    * own counts, validation and rules. The fields above repeat the first one.
@@ -77,6 +81,7 @@ export interface DatasetReport {
   readonly changes: readonly ImpactResult[];
   readonly validation: ValidationSection;
   readonly failures: readonly string[];
+  readonly warnings: readonly string[];
 }
 
 /** Every dataset as a report of its own, the first one first. */
@@ -301,6 +306,7 @@ export function buildReport(input: ReportInput): Report {
     validation: input.validation,
     ...(input.queries === undefined ? {} : { queries: input.queries }),
     failures: [],
+    warnings: [],
   };
   const withSummary = {
     ...partial,

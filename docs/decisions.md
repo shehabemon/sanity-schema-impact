@@ -801,3 +801,15 @@ Short entries: context, choice, trade-off. Newest at the bottom.
 - **Context:** A Studio embedded in a Next.js app, as `npm create sanity` sets it up, reads its project and dataset from `NEXT_PUBLIC_SANITY_*` and throws when they're missing. The child processes get a clean environment and `--pass-env` refused every name outside `SANITY_STUDIO_*` (entry 97), so that setup failed in CI with "Missing environment variable". Locally a `.env.local` hid the problem.
 - **Choice:** Accept `NEXT_PUBLIC_*`, `PUBLIC_*` (Astro, SvelteKit) and `VITE_*` as well. These frameworks ship such variables to the browser, so a value under one of them is already public, the same argument that made `SANITY_STUDIO_*` safe.
 - **Trade-off:** It's still a naming convention, and the list now has four prefixes to keep in mind. A secret stored under a public name would reach Studio code, but it would also be in the site's JavaScript already.
+
+## 134. Rules that match without failing are shown as warnings
+
+- **Context:** `fail-on` decides which rules fail the check, but the Result only named the failed ones. With `fail-on: none`, a pull request that left data in 300 documents read "No rules failed.", so the report-only mode hid the very thing it was meant to show.
+- **Choice:** Every rule is evaluated. The ones not in `fail-on` are listed under "Warnings, not failing the check", in the comment, the terminal table and the JSON (`warnings`). `validation-warning` is only listed for warning groups, so an error group isn't named twice. On GitHub Actions each rule also becomes an annotation (an error if it fails, a warning if not), so it shows on the run's summary page without opening the comment.
+- **Trade-off:** The JSON report gets a new top-level key. It's additive, so the report version stays 1. The annotations go to stderr, because the Action writes stdout to a file. GitHub reads workflow commands from both streams.
+
+## 135. A pull request label can accept failed rules
+
+- **Context:** A team that blocks on `data-loss` still removes fields on purpose. The only way through was to change `fail-on` for everyone or to merge past a red check.
+- **Choice:** Action input `allow-label` (CLI `--accepted-label`). When the pull request has that label, the check passes, and the report still lists the failed rules and says which label accepted them. The Action reads the labels from the event payload with Node, so no expression ends up inside the script. The workflow has to run on `labeled` and `unlabeled` too, or adding the label changes nothing until the next push.
+- **Trade-off:** Anyone who can label pull requests (triage access) can accept a change. Teams that want a stricter gate can leave the input empty and use branch protection's required reviews instead. Each label change starts a new run, which is about a minute of CI.

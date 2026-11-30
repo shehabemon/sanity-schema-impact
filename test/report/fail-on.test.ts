@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FAIL_ON, evaluate, parseFailOn } from '../../src/report/fail-on.js';
+import { DEFAULT_FAIL_ON, evaluate, parseFailOn, warningRules } from '../../src/report/fail-on.js';
 import { buildReport, type ReportInput } from '../../src/report/model.js';
 
 function input(overrides: Partial<ReportInput> = {}): ReportInput {
@@ -284,5 +284,70 @@ describe('evaluate query-change', () => {
 
   it('stays out of the default rules', () => {
     expect(DEFAULT_FAIL_ON).not.toContain('query-change');
+  });
+});
+
+describe('warningRules', () => {
+  const required = {
+    change: {
+      kind: 'newly-required' as const,
+      docType: 'post',
+      path: 'slug',
+      before: { kind: 'slug' as const, required: false },
+      after: { kind: 'slug' as const, required: true },
+    },
+    published: 3,
+    drafts: 0,
+    versions: 0,
+    sample: [],
+  };
+
+  it('lists the rules that matched but do not fail the check', () => {
+    const report = buildReport(input({ impact: [removedFeaturedImage, required] }));
+
+    expect(warningRules(report, ['data-loss'])).toEqual(['newly-required']);
+  });
+
+  it('lists every matched rule when the check is report-only', () => {
+    const report = buildReport(
+      input({
+        impact: [removedFeaturedImage],
+        validation: { introduced: [titleError], resolvedCount: 0 },
+      }),
+    );
+
+    expect(warningRules(report, ['none'])).toEqual(['data-loss', 'validation-error']);
+  });
+
+  it('lists nothing when any fails the check', () => {
+    const report = buildReport(input({ impact: [removedFeaturedImage] }));
+
+    expect(warningRules(report, ['any'])).toEqual([]);
+  });
+
+  it('lists validation-warning only for warning groups, not for errors', () => {
+    const errors = buildReport(
+      input({ validation: { introduced: [titleError], resolvedCount: 0 } }),
+    );
+    const warnings = buildReport(
+      input({
+        validation: { introduced: [{ ...titleError, level: 'warning' }], resolvedCount: 0 },
+      }),
+    );
+
+    expect(warningRules(errors, ['data-loss'])).toEqual(['validation-error']);
+    expect(warningRules(warnings, DEFAULT_FAIL_ON)).toEqual(['validation-warning']);
+  });
+
+  it('leaves validation-error out when validation-warning already fails on errors', () => {
+    const errors = buildReport(
+      input({ validation: { introduced: [titleError], resolvedCount: 0 } }),
+    );
+
+    expect(warningRules(errors, ['validation-warning'])).toEqual([]);
+  });
+
+  it('lists nothing for a report with no matches', () => {
+    expect(warningRules(buildReport(input()), ['none'])).toEqual([]);
   });
 });

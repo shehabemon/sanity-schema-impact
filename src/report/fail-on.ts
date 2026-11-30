@@ -67,3 +67,26 @@ export function evaluate(report: Report, rules: readonly FailRule[]): FailRule[]
   };
   return rules.filter((rule) => matches[rule]);
 }
+
+/** The rules a report can match on its own, without `any` and `none`. */
+const CHECKED_RULES: readonly FailRule[] = RULES.filter(
+  (rule) => rule !== 'any' && rule !== 'none',
+);
+
+/**
+ * Rules that matched but aren't in `--fail-on`, so the report can show them without failing the
+ * check. `validation-warning` is listed only for warning groups, because an error group is
+ * already listed as `validation-error`, and `validation-error` isn't listed when
+ * `validation-warning` already fails on errors. With `any` every match fails, so nothing is left.
+ */
+export function warningRules(report: Report, failOn: readonly FailRule[]): FailRule[] {
+  if (failOn.includes('any')) return [];
+  const hasWarningGroup = ruleGroups(report).some((group) => group.level === 'warning');
+  const errorsFail = failOn.includes('validation-warning');
+  return evaluate(report, CHECKED_RULES).filter(
+    (rule) =>
+      !failOn.includes(rule) &&
+      (rule !== 'validation-warning' || hasWarningGroup) &&
+      (rule !== 'validation-error' || !errorsFail),
+  );
+}

@@ -29,6 +29,7 @@ import { toJson } from '../report/json.js';
 import { toMarkdown } from '../report/markdown.js';
 import { datasetReports, NO_FOLDS, type Report } from '../report/model.js';
 import type { ImpactResult } from '../impact/run.js';
+import { annotations } from '../report/annotations.js';
 import { toTable } from '../report/table.js';
 import { resolvePassEnv } from '../studio-env.js';
 import { VERSION } from '../version.js';
@@ -86,6 +87,7 @@ Options:
   --queries <dirs>      Comma-separated app folders whose GROQ queries are checked against the change
   --migrations          Write migration scaffolds to <studio>/migrations
   --migrations-dir <dir> Write migration scaffolds to <dir> (turns --migrations on)
+  --accepted-label <name> Pass even when rules fail, saying the pull request has this label
   --pass-env <names>    Comma-separated public variables (SANITY_STUDIO_*, NEXT_PUBLIC_*, PUBLIC_*, VITE_*) for the Studio's Sanity processes
   -h, --help            Show this help
   -v, --version         Show the version
@@ -201,7 +203,7 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
   const cleanup = createCleanup();
   cleanOnSignal(cleanup, deps.signals);
   try {
-    const report = await runPipeline({
+    const measured = await runPipeline({
       studioDir,
       base,
       projectId,
@@ -234,7 +236,16 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
       reader: deps.createReader({ projectId, dataset, token, apiVersion: API_VERSION }),
       cleanup,
     });
+    const report =
+      options.acceptedLabel === undefined
+        ? measured
+        : { ...measured, accepted: { label: options.acceptedLabel } };
     deps.stdout.write(render(report, options.format, deps));
+    // On GitHub Actions the matched rules also show on the run's summary page. Workflow commands
+    // are read from stderr too, and stdout may be redirected to a file.
+    if (deps.env['GITHUB_ACTIONS'] === 'true') {
+      for (const annotation of annotations(report)) deps.stderr.write(`${annotation}\n`);
+    }
     if (options.migrations !== undefined) {
       const root =
         options.migrations.dir === undefined
@@ -242,7 +253,7 @@ export async function runCli(argv: readonly string[], deps: RunDeps): Promise<nu
           : resolve(deps.cwd, options.migrations.dir);
       await reportScaffolds(report, root, deps);
     }
-    return report.failures.length > 0 ? 1 : 0;
+    return report.failures.length > 0 && report.accepted === undefined ? 1 : 0;
   } catch (error) {
     deps.stderr.write(`${redact(errorText(error), [token])}\n`);
     return 2;

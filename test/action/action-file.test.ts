@@ -30,6 +30,7 @@ describe('action.yml', () => {
       'pass-env': '',
       workspace: '',
       queries: '',
+      'allow-label': '',
       comment: 'true',
       'github-token': '${{ github.token }}',
     });
@@ -125,6 +126,14 @@ describe('action.yml', () => {
     expect(check?.env['QUERIES']).toBe('${{ inputs.queries }}');
     expect(check?.run).toContain('--queries "$QUERIES"');
     expect(check?.run).not.toContain('inputs.queries');
+  });
+
+  it('passes the allowed label through the step environment and never inside the script', () => {
+    const check = action.steps.find((step) => step.name === 'Run the schema impact check');
+
+    expect(check?.env['ALLOW_LABEL']).toBe('${{ inputs.allow-label }}');
+    expect(check?.run).toContain('--accepted-label "$ALLOW_LABEL"');
+    expect(check?.run).not.toContain('inputs.allow-label');
   });
 
   it('passes the comment token through the step environment', () => {
