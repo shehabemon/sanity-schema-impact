@@ -1,6 +1,6 @@
 import type { CommandRunner } from '../adapters/process.js';
 import type { SanityReader } from '../adapters/sanity.js';
-import { runValidation, sanityBinary } from '../adapters/sanity-cli.js';
+import { runValidation, sanityBinary, stderrTail, workspaceError } from '../adapters/sanity-cli.js';
 import { diffMarkers, groupMarkers, type MarkerDiff, type MarkerGroup } from './diff.js';
 import { parseValidationOutput, type Marker, type MarkerLevel } from './markers.js';
 
@@ -72,7 +72,17 @@ export async function validateStudio(options: ValidateStudioOptions): Promise<Va
     ...(options.workspace === undefined ? {} : { workspace: options.workspace }),
   });
 
-  return { level, documentCount, markers: parseValidationOutput(result.stdout) };
+  const markers = parseValidationOutput(result.stdout);
+  // Exit 1 also covers a run that never got going: a bad token, a missing dataset or workspace.
+  // Those print nothing on stdout, and reading them as a result would hide every problem.
+  if (result.code === 1 && !markers.some((marker) => marker.level === 'error')) {
+    const workspace = workspaceError(result.stderr);
+    if (workspace !== undefined) throw workspace;
+    throw new Error(
+      `sanity documents validate exited with code 1 and reported no errors. ${stderrTail(result, [token])}`,
+    );
+  }
+  return { level, documentCount, markers };
 }
 
 /** Compares the base and head runs. Only the introduced markers are grouped for the report. */
