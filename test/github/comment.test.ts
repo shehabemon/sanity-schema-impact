@@ -30,8 +30,26 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function comment(id: number, body: string, createdAt = `2026-01-0${String(id)}T00:00:00Z`) {
-  return { id, body, created_at: createdAt };
+const ACTIONS_BOT = { login: 'github-actions[bot]', type: 'Bot' };
+const STRANGER = { login: 'mallory', type: 'User' };
+
+function comment(
+  id: number,
+  body: string,
+  createdAt = `2026-01-0${String(id)}T00:00:00Z`,
+  user: { login: string; type: string } = ACTIONS_BOT,
+) {
+  return { id, body, created_at: createdAt, user };
+}
+
+/** The comment as `findMarkedComment` sees it, after parsing. */
+function parsed(
+  id: number,
+  body: string,
+  createdAt: string,
+  author: { login: string; type: string } = ACTIONS_BOT,
+): IssueComment {
+  return { id, body, created_at: createdAt, author };
 }
 
 function fakeGitHub(respond: (call: Call) => Response): { fetch: FetchLike; calls: Call[] } {
@@ -52,24 +70,40 @@ function fakeGitHub(respond: (call: Call) => Response): { fetch: FetchLike; call
 describe('findMarkedComment', () => {
   it('returns the newest comment that starts with the marker', () => {
     const comments: IssueComment[] = [
-      { id: 3, body: `${MARKER}\nnewer`, created_at: '2026-03-01T00:00:00Z' },
-      { id: 1, body: `${MARKER}\nold`, created_at: '2026-01-01T00:00:00Z' },
-      { id: 2, body: `${MARKER}\nmiddle`, created_at: '2026-02-01T00:00:00Z' },
+      parsed(3, `${MARKER}\nnewer`, '2026-03-01T00:00:00Z'),
+      parsed(1, `${MARKER}\nold`, '2026-01-01T00:00:00Z'),
+      parsed(2, `${MARKER}\nmiddle`, '2026-02-01T00:00:00Z'),
     ];
 
     expect(findMarkedComment(comments, MARKER)?.id).toBe(3);
   });
 
   it('ignores a comment that only quotes the marker', () => {
-    const comments = [
-      { id: 1, body: `Quoting ${MARKER} here`, created_at: '2026-01-01T00:00:00Z' },
-    ];
+    const comments = [parsed(1, `Quoting ${MARKER} here`, '2026-01-01T00:00:00Z')];
 
     expect(findMarkedComment(comments, MARKER)).toBeUndefined();
   });
 
   it('returns nothing when no comment has the marker', () => {
-    expect(findMarkedComment([comment(1, 'hello')], MARKER)).toBeUndefined();
+    expect(findMarkedComment([parsed(1, 'hello', '2026-01-01T00:00:00Z')], MARKER)).toBeUndefined();
+  });
+
+  it("skips a marked comment written by someone else, even when it's newer", () => {
+    const comments = [
+      parsed(1, `${MARKER}\nreal report`, '2026-01-01T00:00:00Z'),
+      parsed(2, `${MARKER}\nfake report`, '2026-02-01T00:00:00Z', STRANGER),
+    ];
+
+    expect(findMarkedComment(comments, MARKER)?.id).toBe(1);
+    expect(findMarkedComment(comments.slice(1), MARKER)).toBeUndefined();
+  });
+
+  it("takes a marked comment written by the token's own user", () => {
+    const own = { login: 'octo', type: 'User' };
+    const comments = [parsed(1, `${MARKER}\nreport`, '2026-01-01T00:00:00Z', own)];
+
+    expect(findMarkedComment(comments, MARKER, 'octo')?.id).toBe(1);
+    expect(findMarkedComment(comments, MARKER, 'someone-else')).toBeUndefined();
   });
 });
 
@@ -174,6 +208,48 @@ describe('upsertComment', () => {
       url: `${API}/repos/acme/shop/issues/comments/4`,
       body: { body: base.body },
     });
+  });
+
+  it("doesn't look up the token's user when the marked comment is from a bot", async () => {
+    const { fetch, calls } = fakeGitHub((call) =>
+      call.method === 'GET' ? json([comment(4, `${MARKER}\nold report`)]) : json({ id: 4 }),
+    );
+
+    await upsertComment({ ...base, fetch });
+
+    expect(calls.map((call) => call.method)).toEqual(['GET', 'PATCH']);
+  });
+
+  it("posts its own comment instead of editing a stranger's marked comment", async () => {
+    const { fetch, calls } = fakeGitHub((call) => {
+      if (call.url === `${API}/user`) {
+        return json({ message: 'Resource not accessible by integration' }, 403);
+      }
+      if (call.method === 'GET') {
+        return json([comment(4, `${MARKER}\nfake report`, undefined, STRANGER)]);
+      }
+      return json({ id: 9 }, 201);
+    });
+
+    const result = await upsertComment({ ...base, fetch });
+
+    expect(result).toEqual({ action: 'created', id: 9 });
+    expect(calls.map((call) => call.method)).not.toContain('PATCH');
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: ISSUES });
+  });
+
+  it("updates a marked comment written by a personal token's own user", async () => {
+    const own = { login: 'octo', type: 'User' };
+    const { fetch, calls } = fakeGitHub((call) => {
+      if (call.url === `${API}/user`) return json({ login: 'octo' });
+      if (call.method === 'GET') return json([comment(4, `${MARKER}\nold`, undefined, own)]);
+      return json({ id: 4 });
+    });
+
+    const result = await upsertComment({ ...base, fetch });
+
+    expect(result).toEqual({ action: 'updated', id: 4 });
+    expect(calls.filter((call) => call.url === `${API}/user`)).toHaveLength(1);
   });
 
   it('follows the Link header to find a marked comment on a later page', async () => {

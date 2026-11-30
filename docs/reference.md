@@ -40,7 +40,7 @@ The Sanity values come from `env:`, not `with:`, so the token never appears in a
 - The action fetches the base branch tip itself, so a default `actions/checkout` is enough.
 - The action installs `sanity-schema-impact` from npm, at the version of the action you use.
 - The step exits with the CLI's exit code, so `fail-on` decides whether the check fails. A comment that can't be posted is reported as a failed step, and it doesn't hide the check's result.
-- The comment is found by its first line, `<!-- sanity-schema-impact -->`, and updated in place. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
+- The comment is found by its first line, `<!-- sanity-schema-impact -->`, and updated in place. Only a comment from a bot or from the token's own user is reused, so a marked comment from anyone else is left alone. GitHub caps a comment at 65,536 characters. A longer report is cut at a line break, with a note that the full report is in the job summary.
 - The report is also written to the job summary.
 - On a pull request the report names the pull request's branch and head commit. The checkout is the merge commit, so the report doesn't show that SHA.
 - A pull request that doesn't change the schema still gets a comment, saying "No schema changes found". To skip those runs, add a `paths` filter:
