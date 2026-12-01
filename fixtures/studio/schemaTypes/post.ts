@@ -9,32 +9,20 @@ export const post = defineType({
       name: 'title',
       title: 'Title',
       type: 'string',
-      validation: (rule) => rule.required(),
+      validation: (rule) => rule.required().max(60),
     }),
-    // Deliberately not required: the fixture needs posts without a slug.
     defineField({
       name: 'slug',
       title: 'Slug',
       type: 'slug',
       options: { source: 'title' },
-    }),
-    defineField({
-      name: 'featuredImage',
-      title: 'Featured image',
-      type: 'image',
-      options: { hotspot: true },
+      validation: (rule) => rule.required(),
     }),
     defineField({
       name: 'author',
       title: 'Author',
       type: 'reference',
       to: [{ type: 'author' }],
-    }),
-    defineField({
-      name: 'categories',
-      title: 'Categories',
-      type: 'array',
-      of: [defineArrayMember({ type: 'reference', to: [{ type: 'category' }] })],
     }),
     defineField({
       name: 'body',
